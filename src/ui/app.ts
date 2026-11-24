@@ -11,6 +11,10 @@ import "./theme-print.css";
 // v1.6 字体四角色 + 四类形状设计系统（须在主题层之后）。
 import "./design-v6.css";
 import "./layout-v6.css";
+// v2 主界面：中性石墨 + 弧线导航（须在上述主题层之后）。
+import "./menu-v2.css";
+// v2 中性化：黄色退出日常 UI，只保留重大事件。
+import "./v2-neutral.css";
 import type { AppController } from "../game/viewTypes";
 import type { ScreenHandle, ScreenKind, Tone, UiContext, UiState } from "./types";
 import { createMenuScreen } from "./screen-menu";

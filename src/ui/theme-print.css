@@ -12,13 +12,13 @@
 /* ---------------- 1. design tokens -------------------------------- */
 :root {
   color-scheme: light;
-  --paper: #f4f1ea;
+  --paper: #f2f2f2;
   --paper-2: #ffffff;
-  --paper-3: #f7f4ec;
+  --paper-3: #ededec;
   --ink: #111111;
   --ink-2: #2b2b2b;
   --grey: #d9d9d9;
-  --grey-2: #e7e4dc;
+  --grey-2: #e4e4e2;
   --muted: #6b6b6b;
   --faint: #9a9a9a;
   --signal: #fdfd1f;
@@ -54,9 +54,9 @@
   --left-w: 344px;
   --right-w: 352px;
 
-  --mono: "Cascadia Mono", "Cascadia Code", Consolas, "SF Mono", ui-monospace, monospace;
-  --sans: "Segoe UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
-  --display: "Bahnschrift SemiCondensed", "Bahnschrift", "DIN Condensed", "Segoe UI", "Microsoft YaHei", sans-serif;
+  --mono: "Space Grotesk", "JetBrains Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+  --sans: "HarmonyOS Sans SC", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --display: "Archivo", "Bahnschrift", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
   --hair: 1px solid var(--grey);
   --hair-ink: 1px solid var(--ink);
   --shadow-paper: 0 1px 2px rgba(0, 0, 0, 0.06);
@@ -82,7 +82,7 @@ body {
 }
 #app {
   background:
-    radial-gradient(ellipse at 78% 8%, rgba(255, 255, 255, 0.9) 0%, rgba(244, 241, 234, 0) 58%),
+    radial-gradient(ellipse at 78% 8%, rgba(255, 255, 255, 0.9) 0%, rgba(242, 242, 242, 0) 58%),
     var(--paper);
 }
 #ui-root { color: var(--ink); }

@@ -3,7 +3,7 @@
  * --------------------------------------------------------------------------
  * 六幕两套视觉：
  *   - 黑幕 / 终幕：纯黑 + 银白，等宽英文逐字 + 中文主字，中央准星环慢转；
- *   - 白纸档案（第三、四幕）：纸白 #F4F1EA + 墨黑 #111 + 唯一信号黄 #FDFD1F，
+ *   - 白纸档案（第三、四幕）：中性纸白 #F2F2F0 + 墨黑 #111（无黄色；黄只属于重大事件），
  *     沿用 v1.3《终末地工业画册》的印刷语言（点阵 / 发丝线 / 直角）。
  * 所有样式都限定在 #tri-startup-root 内（html.su-lock 除外，仅播放期间添加）。
  * 字体全部取系统自带，无 webfont、无网络依赖。
@@ -16,29 +16,30 @@
   --su-silver-faint: rgba(230, 235, 240, 0.3);
 
   /* —— 白纸 / 墨黑 / 信号黄 —— */
-  --su-paper: #f4f1ea;
-  --su-paper-2: #fbf9f3;
+  --su-paper: #f2f2f0;
+  --su-paper-2: #fafafa;
   --su-ink: #111111;
   --su-ink-2: #2b2b2b;
   --su-muted: #6b6b6b;
   --su-faint: #9a9a9a;
   --su-hair: rgba(17, 17, 17, 0.16);
   --su-hair-soft: rgba(17, 17, 17, 0.08);
-  --su-signal: #fdfd1f;
+  --su-signal: #111111;
 
   /* —— 字体（系统自带回退链） —— */
-  --su-display: "Bahnschrift", "DIN Alternate", "HarmonyOS Sans SC", "Microsoft YaHei",
+  --su-display: "Archivo", "Bahnschrift", "HarmonyOS Sans SC", "Microsoft YaHei",
     "PingFang SC", "Noto Sans SC", sans-serif;
-  --su-zh: "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "HarmonyOS Sans SC",
-    "Source Han Sans SC", "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
-  --su-mono: "Cascadia Mono", "Cascadia Code", "Consolas", "SF Mono", "Menlo",
-    "DejaVu Sans Mono", ui-monospace, monospace;
+  --su-stretch: 125%;
+  --su-zh: "HarmonyOS Sans SC", "Microsoft YaHei", "PingFang SC", "Noto Sans SC",
+    "Source Han Sans SC", sans-serif;
+  --su-mono: "Space Grotesk", "JetBrains Mono", "Cascadia Code", "Consolas",
+    ui-monospace, monospace;
 
   position: fixed;
   inset: 0;
   z-index: 2147483000;
   overflow: hidden;
-  background: #000;
+  background: #0a0b0c;
   color: var(--su-silver);
   font-family: var(--su-zh);
   -webkit-font-smoothing: antialiased;
@@ -670,6 +671,7 @@ html.su-lock body {
   width: fit-content;
   padding: 0 5px;
   background: var(--su-signal);
+  color: #ffffff;
   font-weight: 700;
 }
 
@@ -942,15 +944,15 @@ html.su-lock body {
   font-family: var(--su-mono);
   font-size: clamp(7.2px, 1vh, 8.8px);
   letter-spacing: 0.18em;
-  color: rgba(251, 249, 243, 0.66);
+  color: rgba(242, 243, 244, 0.66);
 }
 #tri-startup-root .su-btn:hover {
   background: var(--su-signal);
   border-color: var(--su-signal);
-  color: var(--su-ink);
+  color: #ffffff;
 }
 #tri-startup-root .su-btn:hover span {
-  color: rgba(17, 17, 17, 0.66);
+  color: rgba(255, 255, 255, 0.7);
 }
 
 /* 身份卡 */
@@ -1063,7 +1065,7 @@ html.su-lock body {
   padding: clamp(9px, 1.6vh, 14px) clamp(11px, 1.5vw, 18px);
   border: 1px solid var(--su-ink);
   background: var(--su-signal);
-  color: var(--su-ink);
+  color: #ffffff;
   opacity: 0;
   transform: translateY(8px) scale(0.985);
   transition: opacity 0.35s ease, transform 0.35s ease;

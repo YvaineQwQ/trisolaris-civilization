@@ -1,0 +1,47 @@
+/* ==================================================================
+ *  TRISOLARIS v2 — 中性化覆盖层（须最后加载）
+ *  黄色退出 UI 强调：面板/按钮/选中/读数一律用墨色与中性灰；
+ *  黄色只保留给"重大事件"（事件横幅、危机态、乱纪元告警）。
+ * ================================================================== */
+
+::selection { background: var(--ink); color: #ffffff; }
+
+/* HUD 顶部信号带：黄 → 中性灰 */
+.tri-hud-band {
+  background: var(--grey-2);
+  color: var(--ink);
+}
+.tri-hud-band-rule { background: var(--tick); opacity: 0.5; }
+.tri-hud-band-tag { border-color: var(--ink); }
+
+/* 观测图版 LIVE / LOADING 标签 */
+.tri-obs-plate-mode { background: var(--ink); color: #ffffff; }
+
+/* 中心取景角：黄 → 墨 */
+.tri-center-frame .tri-frame-corner { border-color: var(--ink) !important; }
+
+/* 停靠坞未读角标 */
+.tri-dock-badge { background: var(--ink); color: #ffffff; border-color: var(--ink); }
+
+/* 暂停激活态 */
+.tri-hud-pause.is-active { color: #ffffff; }
+
+/* 事件选项 hover：不再整块黄 */
+.tri-event-choice:hover:not(:disabled) { background: var(--paper-3); }
+
+/* 选择卡 / 科技 / 需求 / 开关：黄 → 墨 */
+.tri-choice-card.is-active { box-shadow: inset 3px 0 0 var(--ink); }
+.tri-tech-action.is-active { background: var(--paper-3); }
+.tri-tech-node.is-active { box-shadow: inset 3px 0 0 var(--ink); }
+.tri-req-row.is-met .tri-req-check { background: var(--ink); color: #ffffff; }
+.tri-switch.is-on .tri-switch-knob { background: var(--ink); }
+.tri-hud-era-chip[data-era="5"] { background: var(--ink); color: #ffffff; }
+
+/* 按钮 hover：黄 → 中性浅灰；主行动反色 */
+.tri-btn:hover:not(:disabled) { background: var(--paper-3); }
+.tri-btn-primary:hover:not(:disabled) { background: var(--ink); color: #ffffff; }
+
+/* 保留黄色的重大事件语义（此覆盖层不触碰）：
+ * .tri-event-kicker / .tri-pol-top[data-tone="crisis"] / .tri-ticker-item[data-tone="major"]
+ * 由事件系统按真实警报渲染。
+ */
