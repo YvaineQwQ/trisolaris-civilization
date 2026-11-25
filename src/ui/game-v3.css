@@ -315,3 +315,44 @@ body.tri-v3-body #app { background: #f4f4f2; }
 .v3-full-empty { margin-top: 40px; font-size: 12px; line-height: 1.9; color: #8b8b87; }
 .v3-entry { cursor: pointer; }
 .v3-entry:hover { background: rgba(20,20,20,.035); }
+
+/* ---------------- event card expand cue ---------------- */
+.v3-event-card { cursor: pointer; }
+.v3-event-card:hover { border-color: #141414; }
+.v3-event-expand { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(20,20,20,.14); font-family: var(--font-tech, monospace); font-size: 7px; letter-spacing: .08em; color: #8b8b87; }
+
+/* ---------------- large event window ---------------- */
+.v3-event-modal { position: absolute; inset: 0; z-index: 32; display: flex; align-items: center; justify-content: center; pointer-events: auto; }
+.v3-event-backdrop { position: absolute; inset: 0; background: rgba(20,20,20,.30); }
+.v3-event-window {
+  position: relative; width: 1040px; max-height: 800px; display: flex; flex-direction: column;
+  background: #f4f4f2; border: 1px solid #141414; box-shadow: 0 18px 60px rgba(0,0,0,.18);
+}
+.v3-event-window-head { flex: none; height: 68px; display: flex; align-items: center; gap: 18px; padding: 0 28px; background: #141414; color: #f4f4f2; }
+.v3-event-window-kicker { font-family: var(--font-tech, monospace); font-size: 8px; letter-spacing: .22em; text-transform: uppercase; color: rgba(244,244,242,.55); }
+.v3-event-window-title { margin: 0; font-family: var(--font-serif, "Songti SC", serif); font-size: 28px; font-weight: 700; letter-spacing: .12em; }
+.v3-event-window-close { margin-left: auto; width: 36px; height: 36px; border: 1px solid rgba(244,244,242,.4); background: transparent; color: #f4f4f2; font-size: 20px; line-height: 1; cursor: pointer; }
+.v3-event-window-close:hover { background: #f4f4f2; color: #141414; }
+.v3-event-window-body { flex: 1; overflow-y: auto; padding: 22px 40px 30px; scrollbar-width: thin; scrollbar-color: rgba(20,20,20,.4) transparent; }
+.v3-event-window-meta { display: flex; gap: 16px; font-family: var(--font-tech, monospace); font-size: 8px; letter-spacing: .12em; color: #8b8b87; text-transform: uppercase; }
+.v3-event-window-art { margin-top: 16px; height: 176px; overflow: hidden; border: 1px solid #141414; background: #e9e9e7; }
+.v3-event-window-art img { width: 100%; height: 100%; object-fit: cover; display: block; filter: grayscale(1) contrast(1.02); }
+.v3-event-window-art.is-missing { display: none; }
+.v3-event-window-lead { margin: 18px 0 0; font-family: var(--font-serif, "Songti SC", serif); font-size: 17px; line-height: 1.8; letter-spacing: .04em; color: #141414; }
+.v3-event-window-text { margin-top: 12px; }
+.v3-event-window-text p { margin: 0 0 10px; font-size: 12px; line-height: 1.95; color: #4b4b49; }
+.v3-event-window-flavor { margin: 16px 0 0; padding: 10px 16px; border-left: 3px solid #141414; font-family: var(--font-serif, "Songti SC", serif); font-size: 12px; line-height: 1.9; color: #6b6b69; }
+.v3-event-window-choicehead { display: flex; align-items: baseline; gap: 12px; margin-top: 24px; padding-top: 14px; border-top: 1px solid #141414; }
+.v3-event-window-choicehead span { font-family: var(--font-tech, monospace); font-size: 8px; letter-spacing: .22em; text-transform: uppercase; color: #141414; }
+.v3-event-window-choicehead em { font-style: normal; font-size: 9px; color: #8b8b87; letter-spacing: .08em; }
+.v3-event-window-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; margin-top: 12px; }
+.v3-event-window-choice { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border: 1px solid #141414; background: #ffffff; text-align: left; font-family: inherit; cursor: pointer; }
+.v3-event-window-choice:hover { background: #ececea; }
+.v3-event-window-choice:disabled { opacity: .38; cursor: not-allowed; }
+.v3-event-window-choice .v3-event-window-choicehead { margin: 0; padding: 0; border: 0; display: flex; justify-content: space-between; align-items: baseline; }
+.v3-event-window-choice .v3-event-window-choicehead b { font-size: 13px; font-weight: 500; letter-spacing: .08em; }
+.v3-event-window-choice p { margin: 0; font-size: 10px; line-height: 1.7; color: #4b4b49; }
+.v3-event-window-risk { font-family: var(--font-tech, monospace); font-size: 7px; letter-spacing: .08em; color: #8b8b87; }
+.v3-event-window-preview { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 2px; }
+.v3-event-window-preview span { font-family: var(--font-tech, monospace); font-size: 7.5px; letter-spacing: .04em; color: #8b8b87; border: 1px solid rgba(20,20,20,.18); padding: 2px 5px; }
+.v3-event-window-foot { flex: none; min-height: 42px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 28px; border-top: 1px solid #141414; font-family: var(--font-tech, monospace); font-size: 7px; letter-spacing: .1em; color: #8b8b87; text-transform: uppercase; }

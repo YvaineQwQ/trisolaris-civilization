@@ -5,7 +5,7 @@
  * 左右常驻档案栏（编年史 / 事件）、可隐藏侧栏、时间流速浮层。
  * 只读取 ViewModel；所有状态修改通过 shell.api().actions。
  */
-import type { ViewModel } from "../game/viewTypes";
+import type { ActiveEventView, ViewModel } from "../game/viewTypes";
 import type { GameShell } from "./types";
 import { append, clear, el, on, setText } from "./dom";
 import { deriveChronicleFromView, chronicleSignature, chronicleKindCounts } from "../events/chronicle";
@@ -509,6 +509,13 @@ export function createGameV3(shell: GameShell): GameV3Handle {
         choices.appendChild(btn);
       }
       card.appendChild(choices);
+      const expand = el("div", { cls: "v3-event-expand", text: "点击事件卡片查看完整档案 →" });
+      card.appendChild(expand);
+      card.addEventListener("click", (clickEvent) => {
+        const target = clickEvent.target as Element | null;
+        if (target && target.closest(".v3-choice")) return;
+        if (active) openEventModal(active);
+      });
       eventSlot.appendChild(card);
     } else {
       const empty = el("div", { cls: "v3-event-empty" });
@@ -564,6 +571,101 @@ export function createGameV3(shell: GameShell): GameV3Handle {
     setText(panelsToggle, hidden ? "显示侧栏" : "隐藏侧栏");
   });
 
+  /* ---------------- full event window ---------------- */
+  const eventModal = el("div", { cls: "v3-event-modal tri-hidden", attrs: { role: "dialog", "aria-modal": "true", "aria-label": "事件档案" } });
+  const eventBackdrop = el("div", { cls: "v3-event-backdrop", attrs: { "aria-hidden": "true" } });
+  const eventWindow = el("section", { cls: "v3-event-window" });
+  const eventWindowHead = el("header", { cls: "v3-event-window-head" });
+  const eventWindowKicker = el("span", { cls: "v3-event-window-kicker", text: "EVENT / 事件档案" });
+  const eventWindowTitle = el("h2", { cls: "v3-event-window-title", text: "事件" });
+  const eventWindowClose = el("button", { cls: "v3-event-window-close", text: "×", attrs: { type: "button", "aria-label": "关闭" } });
+  append(eventWindowHead, eventWindowKicker, eventWindowTitle, eventWindowClose);
+  const eventWindowBody = el("div", { cls: "v3-event-window-body" });
+  const eventWindowFoot = el("footer", { cls: "v3-event-window-foot" });
+  append(eventWindow, eventWindowHead, eventWindowBody, eventWindowFoot);
+  append(eventModal, eventBackdrop, eventWindow);
+  stage.appendChild(eventModal);
+
+  let eventModalDefId: string | null = null;
+  function closeEventModal(): void {
+    eventModal.classList.add("tri-hidden");
+    eventModalDefId = null;
+  }
+  on(eventBackdrop, "click", closeEventModal);
+  on(eventWindowClose, "click", closeEventModal);
+
+  function eventArtSrc(path: string): string {
+    if (!path) return "";
+    if (/^(https?:|data:)/.test(path)) return path;
+    return "./" + path.replace(/^\/+/, "");
+  }
+
+  function openEventModal(active: ActiveEventView): void {
+    eventModalDefId = active.defId;
+    setText(eventWindowTitle, active.title);
+    setText(eventWindowKicker, "EVENT / " + active.categoryName + " · 第 " + Math.round(active.triggerYear) + " 年");
+    clear(eventWindowBody);
+    clear(eventWindowFoot);
+
+    const meta = el("div", { cls: "v3-event-window-meta" });
+    meta.appendChild(el("span", { text: active.categoryName }));
+    meta.appendChild(el("span", { text: "星历 " + Math.round(active.triggerYear) + " 年" }));
+    if (active.subtitle) meta.appendChild(el("span", { text: active.subtitle }));
+    eventWindowBody.appendChild(meta);
+
+    const artSrc = eventArtSrc(active.illustration);
+    if (artSrc) {
+      const art = el("div", { cls: "v3-event-window-art" });
+      const img = el("img", { attrs: { src: artSrc, alt: "", loading: "lazy" } });
+      img.addEventListener("error", () => {
+        art.classList.add("is-missing");
+      });
+      art.appendChild(img);
+      eventWindowBody.appendChild(art);
+    }
+
+    const lead = el("p", { cls: "v3-event-window-lead", text: active.short });
+    eventWindowBody.appendChild(lead);
+    const body = el("div", { cls: "v3-event-window-text" });
+    for (const paragraph of (active.longBody ?? active.body).split(/\n{2,}/)) {
+      if (paragraph.trim()) body.appendChild(el("p", { text: paragraph.trim() }));
+    }
+    eventWindowBody.appendChild(body);
+    if (active.flavor) eventWindowBody.appendChild(el("blockquote", { cls: "v3-event-window-flavor", text: active.flavor }));
+
+    const choiceHead = el("div", { cls: "v3-event-window-choicehead" });
+    choiceHead.appendChild(el("span", { text: "抉择 / DECISION" }));
+    choiceHead.appendChild(el("em", { text: "选择立即生效并写入编年史" }));
+    eventWindowBody.appendChild(choiceHead);
+
+    const choices = el("div", { cls: "v3-event-window-choices" });
+    for (const choice of active.choices) {
+      const btn = el("button", { cls: "v3-event-window-choice", attrs: { type: "button" } });
+      if (!choice.available) btn.disabled = true;
+      const head = el("div", { cls: "v3-event-window-choicehead" });
+      head.appendChild(el("b", { text: choice.label }));
+      if (choice.risk) head.appendChild(el("span", { cls: "v3-event-window-risk", text: choice.risk }));
+      btn.appendChild(head);
+      btn.appendChild(el("p", { text: choice.description }));
+      if (choice.preview.length > 0) {
+        const preview = el("div", { cls: "v3-event-window-preview" });
+        for (const line of choice.preview.slice(0, 5)) preview.appendChild(el("span", { text: line }));
+        btn.appendChild(preview);
+      }
+      btn.addEventListener("click", () => {
+        shell.api()?.actions.resolveEvent(choice.id);
+        closeEventModal();
+      });
+      choices.appendChild(btn);
+    }
+    eventWindowBody.appendChild(choices);
+
+    eventWindowFoot.appendChild(el("span", { cls: "v3-event-window-code", text: "TRS-EVT-" + String(Math.round(active.triggerYear)).padStart(4, "0") }));
+    eventWindowFoot.appendChild(el("span", { text: "Esc 关闭 · 事件结果将写入事件簿与编年史" }));
+    eventModal.classList.remove("tri-hidden");
+    eventWindowBody.scrollTop = 0;
+  }
+
   /* ---------------- fullscreen chronicle ---------------- */
   const fullPage = el("section", { cls: "v3-fullpage tri-hidden", attrs: { "aria-label": "完整编年史" } });
   const fullHead = el("header", { cls: "v3-full-head" });
@@ -616,7 +718,13 @@ export function createGameV3(shell: GameShell): GameV3Handle {
   }
   on(fullClose, "click", closeChronicleFull);
   const onFullKey = (event: KeyboardEvent): void => {
-    if (event.key === "Escape" && !fullPage.classList.contains("tri-hidden")) {
+    if (event.key !== "Escape") return;
+    if (!eventModal.classList.contains("tri-hidden")) {
+      event.preventDefault();
+      closeEventModal();
+      return;
+    }
+    if (!fullPage.classList.contains("tri-hidden")) {
       event.preventDefault();
       closeChronicleFull();
     }
@@ -719,6 +827,10 @@ export function createGameV3(shell: GameShell): GameV3Handle {
     }
 
     renderEventPanel(view);
+    if (eventModalDefId) {
+      const stillActive = view.events?.active?.defId ?? null;
+      if (stillActive !== eventModalDefId) closeEventModal();
+    }
 
     for (const btn of speedButtons) {
       const index = Number(btn.dataset.speed);
