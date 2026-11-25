@@ -21,6 +21,7 @@ import type { EventDrawerHandle } from "./event-drawer";
 import { createEventTicker } from "./event-ticker";
 import type { EventTickerHandle } from "./event-ticker";
 import { createModals } from "./modals";
+import { createGameV3 } from "./game-v3";
 import type { ModalsHandle } from "./modals";
 import { createMobileNav } from "./mobile-nav";
 import type { MobileNavHandle } from "./mobile-nav";
@@ -124,6 +125,7 @@ export function createGameScreen(ctx: UiContext): ScreenHandle {
   const eventDrawer: EventDrawerHandle = createEventDrawer(shell);
   let ticker: EventTickerHandle | null = null;
   modals = createModals(shell);
+  const v3 = createGameV3(shell);
 
   /* v1.4 移动端：底部导航 + 抽屉遮罩。桌面端两者都由 CSS 隐藏。 */
   const scrim = el("div", { cls: "tri-mobile-scrim tri-hidden", attrs: { "aria-hidden": "true" } });
@@ -208,7 +210,9 @@ export function createGameScreen(ctx: UiContext): ScreenHandle {
   const endingOverlay = el("div", { cls: "tri-ending-layer tri-hidden" });
 
   /* 导航轨通高：独立于舞台，抽屉从轨右缘浮出，不推挤观测大图。 */
-  append(root, left.el, stage, scrim, mobileNav.el, modals.el, pauseOverlay, endingOverlay);
+  root.classList.add("is-v3");
+  if (typeof document !== "undefined") document.body.classList.add("tri-v3-body");
+  append(root, left.el, stage, v3.el, scrim, mobileNav.el, modals.el, pauseOverlay, endingOverlay);
 
   subscriptions.push(on(resumeBtn, "click", () => safeApi()?.actions.togglePause()));
   subscriptions.push(on(pauseSaveBtn, "click", () => modals?.open("saves")));
@@ -354,6 +358,7 @@ export function createGameScreen(ctx: UiContext): ScreenHandle {
     eventDrawer.update(view);
     ticker?.update(view);
     dock.update(view);
+    v3.update(view);
     center.update(view, scene);
     modals?.update(view);
     updateEnding(view);
@@ -803,6 +808,8 @@ export function createGameScreen(ctx: UiContext): ScreenHandle {
       ticker = null;
       dock.destroy();
       mobileNav.destroy();
+      v3.destroy();
+      if (typeof document !== "undefined") document.body.classList.remove("tri-v3-body");
       modals?.destroy();
       modals = null;
       root.remove();

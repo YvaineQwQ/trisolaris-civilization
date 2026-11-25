@@ -15,6 +15,8 @@ import "./layout-v6.css";
 import "./menu-v2.css";
 // v2 中性化：黄色退出日常 UI，只保留重大事件。
 import "./v2-neutral.css";
+// v3 主界面：黑白档案 · 表盘。
+import "./game-v3.css";
 import type { AppController } from "../game/viewTypes";
 import type { ScreenHandle, ScreenKind, Tone, UiContext, UiState } from "./types";
 import { createMenuScreen } from "./screen-menu";
