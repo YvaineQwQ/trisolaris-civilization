@@ -258,7 +258,11 @@ export function createGameV3(shell: GameShell): GameV3Handle {
   const dialEn = el("div", { cls: "v3-dial-en", text: "EPOCH CONTINUITY COUNCIL" });
   const dialHint = el("div", { cls: "v3-dial-hint", text: "点击表盘 · 旋转一周后暂停" });
   const panelsToggle = el("button", { cls: "v3-panels-toggle", text: "隐藏侧栏", attrs: { type: "button" } });
-  append(discInner, dialTitle, dialEn, dialHint, panelsToggle);
+  const pauseBadge = el("div", { cls: "v3-pause-badge tri-hidden" });
+  pauseBadge.appendChild(el("i"));
+  pauseBadge.appendChild(el("span", { text: "已暂停" }));
+  pauseBadge.appendChild(el("em", { text: "PAUSED" }));
+  append(discInner, dialTitle, dialEn, dialHint, pauseBadge, panelsToggle);
   append(disc, discInner);
   rotor.appendChild(disc);
   stage.appendChild(rotor);
@@ -794,6 +798,7 @@ export function createGameV3(shell: GameShell): GameV3Handle {
     const meta = view.meta;
     root.classList.toggle("is-paused", meta.paused);
     setText(dialHint, meta.paused ? "已暂停 · 点击表盘继续" : "点击表盘 · 旋转一周后暂停");
+    pauseBadge.classList.toggle("tri-hidden", !meta.paused);
     setText(datumRefs.round.value, "01");
     setText(datumRefs.round.sub, "第 1 轮文明");
     setText(datumRefs.era.value, "E" + meta.era);

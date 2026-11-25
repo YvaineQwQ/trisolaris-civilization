@@ -356,3 +356,15 @@ body.tri-v3-body #app { background: #f4f4f2; }
 .v3-event-window-preview { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 2px; }
 .v3-event-window-preview span { font-family: var(--font-tech, monospace); font-size: 7.5px; letter-spacing: .04em; color: #8b8b87; border: 1px solid rgba(20,20,20,.18); padding: 2px 5px; }
 .v3-event-window-foot { flex: none; min-height: 42px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 28px; border-top: 1px solid #141414; font-family: var(--font-tech, monospace); font-size: 7px; letter-spacing: .1em; color: #8b8b87; text-transform: uppercase; }
+
+/* paused badge */
+.v3-pause-badge {
+  position: absolute; top: 22px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 8px; padding: 5px 11px;
+  border: 1px solid rgba(244,244,242,.55); color: #f4f4f2;
+  font-family: var(--font-tech, monospace); font-size: 7.5px; letter-spacing: .18em; text-transform: uppercase;
+}
+.v3-pause-badge i { width: 7px; height: 9px; border-left: 2px solid #f4f4f2; border-right: 2px solid #f4f4f2; display: block; }
+.v3-pause-badge span { font-family: var(--font-sans, sans-serif); font-size: 8.5px; letter-spacing: .16em; }
+.v3-pause-badge em { font-style: normal; color: rgba(244,244,242,.5); }
+.v3-shell.is-paused .v3-dial-hint { font-size: 7.5px; color: rgba(244,244,242,.75); }
