@@ -1,15 +1,14 @@
 /**
- * v3 主界面「黑白档案 · 表盘」.
+ * v3 主界面「黑白档案 · 表盘」。
  *
- * 负责：中央表盘（点击旋转一周后暂停）、环绕表盘的八枚弧形功能键、
- * 弧上真实读数、左下事件选择、右下事件簿、右侧档案抽屉与时间流速浮层。
- *
- * 只读取 ViewModel，所有状态修改通过 shell.api().actions。
+ * 中央表盘（点击旋转一周后暂停）、八枚等分环形功能键（顶部数据窗格闭合大圆）、
+ * 左右常驻档案栏（编年史 / 事件）、可隐藏侧栏、时间流速浮层。
+ * 只读取 ViewModel；所有状态修改通过 shell.api().actions。
  */
 import type { ViewModel } from "../game/viewTypes";
 import type { GameShell } from "./types";
 import { append, clear, el, on, setText } from "./dom";
-import { deriveChronicleFromView } from "../events/chronicle";
+import { deriveChronicleFromView, chronicleSignature, chronicleKindCounts } from "../events/chronicle";
 import type { ChronicleEntry } from "../events/chronicle";
 import { TIME_SPEEDS } from "../core/constants";
 
@@ -19,23 +18,18 @@ export interface GameV3Handle {
   destroy(): void;
 }
 
-interface DatumRef {
-  value: HTMLElement;
-  sub: HTMLElement;
-}
-
 const CX = 800;
-const CY = 470;
-const DIAL_R = 300;
-const RING_IN = 318;
-const RING_OUT = 404;
-
+const CY = 452;
+const RING_IN = 332;
+const RING_OUT = 422;
+const ARC_R = 330;
+const DATUM_R = 368;
+const NS = "http://www.w3.org/2000/svg";
 const REDUCED =
   typeof window !== "undefined" && typeof window.matchMedia === "function"
     ? window.matchMedia("(prefers-reduced-motion: reduce)")
     : null;
 
-/** 屏幕坐标：0° 朝上，顺时针为正。 */
 function polar(deg: number, radius: number): { x: number; y: number } {
   const rad = (deg * Math.PI) / 180;
   return { x: CX + Math.sin(rad) * radius, y: CY - Math.cos(rad) * radius };
@@ -48,22 +42,61 @@ function sectorPath(deg: number, half: number, r0: number, r1: number): string {
   const i1 = polar(a1, r0);
   const o1 = polar(a1, r1);
   const o0 = polar(a0, r1);
-  const large = half * 2 > 180 ? 1 : 0;
   return [
     "M " + i0.x.toFixed(2) + " " + i0.y.toFixed(2),
-    "A " + r0 + " " + r0 + " 0 " + large + " 1 " + i1.x.toFixed(2) + " " + i1.y.toFixed(2),
+    "A " + r0 + " " + r0 + " 0 0 1 " + i1.x.toFixed(2) + " " + i1.y.toFixed(2),
     "L " + o1.x.toFixed(2) + " " + o1.y.toFixed(2),
-    "A " + r1 + " " + r1 + " 0 " + large + " 0 " + o0.x.toFixed(2) + " " + o0.y.toFixed(2),
+    "A " + r1 + " " + r1 + " 0 0 0 " + o0.x.toFixed(2) + " " + o0.y.toFixed(2),
     "Z",
   ].join(" ");
 }
 
-const NS = "http://www.w3.org/2000/svg";
+function svg(tag: string, attrs: Record<string, string | number> = {}): SVGElement {
+  const node = document.createElementNS(NS, tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
+  return node as SVGElement;
+}
+
+interface KeySpec {
+  deg: number;
+  half: number;
+  idx: string;
+  label: string;
+  en: string;
+  icon: string;
+  action: () => void;
+}
+
+interface DatumRef {
+  root: HTMLElement;
+  value: HTMLElement;
+  sub: HTMLElement;
+}
 
 export function createGameV3(shell: GameShell): GameV3Handle {
   const root = el("div", { cls: "v3-shell" });
-  root.dataset.v3 = "1";
   const stage = el("div", { cls: "v3-stage" });
+
+  /* ---------------- panel background shapes ---------------- */
+  const panelBg = svg("svg", { class: "v3-panel-bg", viewBox: "0 0 1600 900", "aria-hidden": "true" });
+  const leftShape = svg("path", {
+    d: "M 0 0 L 392 0 C 302 220, 302 680, 392 900 L 0 900 Z",
+    class: "v3-panel-shape",
+  });
+  const leftEcho = svg("path", {
+    d: "M 408 0 C 318 220, 318 680, 408 900",
+    class: "v3-panel-echo",
+  });
+  const rightShape = svg("path", {
+    d: "M 1600 0 L 1208 0 C 1298 220, 1298 680, 1208 900 L 1600 900 Z",
+    class: "v3-panel-shape",
+  });
+  const rightEcho = svg("path", {
+    d: "M 1192 0 C 1282 220, 1282 680, 1192 900",
+    class: "v3-panel-echo",
+  });
+  append(panelBg, leftShape, leftEcho, rightShape, rightEcho);
+  stage.appendChild(panelBg);
 
   /* ---------------- masthead ---------------- */
   const mast = el("header", { cls: "v3-mast" });
@@ -71,126 +104,166 @@ export function createGameV3(shell: GameShell): GameV3Handle {
   brand.appendChild(el("i", { cls: "v3-brand-dot" }));
   brand.appendChild(el("b", { text: "TRISOLARIS : CIVILIZATION" }));
   brand.appendChild(el("span", { cls: "v3-brand-zh", text: "三体纪元" }));
-  const mastRuleA = el("span", { cls: "v3-mast-rule" });
-  const mastFile = el("span", { cls: "v3-mast-file", text: "档案编号 TRS-EC-0001" });
-  const mastRuleB = el("span", { cls: "v3-mast-rule" });
-  const mastState = el("span", { cls: "v3-mast-state", text: "观测站 01" });
-  append(mast, brand, mastRuleA, mastFile, mastRuleB, mastState);
+  const mastRule = el("span", { cls: "v3-mast-rule" });
+  const mastFile = el("span", { cls: "v3-mast-file", text: "档案编号 TRS-EC-1001" });
+  append(mast, brand, mastRule, mastFile);
   stage.appendChild(mast);
 
+  /* ---------------- ring svg ---------------- */
+  const ringSvg = svg("svg", { class: "v3-ring", viewBox: "0 0 1600 900" });
+  stage.appendChild(ringSvg);
+  const ringG = svg("g");
+  ringSvg.appendChild(ringG);
+
   /* ---------------- arc data ---------------- */
-  const arc = document.createElementNS(NS, "svg");
-  arc.setAttribute("class", "v3-arc");
-  arc.setAttribute("viewBox", "0 0 1600 900");
-  arc.setAttribute("aria-hidden", "true");
-  const arcG = document.createElementNS(NS, "g");
-  const arcA0 = -50;
-  const arcA1 = 50;
-  const arcR = 352;
-  const p0 = polar(arcA0, arcR);
-  const p1 = polar(arcA1, arcR);
-  const arcPath = document.createElementNS(NS, "path");
-  arcPath.setAttribute("d", "M " + p0.x + " " + p0.y + " A " + arcR + " " + arcR + " 0 0 1 " + p1.x + " " + p1.y);
-  arcPath.setAttribute("class", "v3-arc-line");
-  arcG.appendChild(arcPath);
-  for (let d = arcA0; d <= arcA1; d += 2) {
+  const arcG = svg("g");
+  ringG.appendChild(arcG);
+  const a0 = -38;
+  const a1 = 38;
+  const arcP0 = polar(a0, ARC_R);
+  const arcP1 = polar(a1, ARC_R);
+  arcG.appendChild(svg("path", {
+    d: "M " + arcP0.x + " " + arcP0.y + " A " + ARC_R + " " + ARC_R + " 0 0 1 " + arcP1.x + " " + arcP1.y,
+    class: "v3-arc-line",
+  }));
+  for (let d = a0; d <= a1; d += 2) {
     const major = Math.round(d) % 10 === 0;
-    const inner = polar(d, arcR - (major ? 10 : 5));
-    const outer = polar(d, arcR);
-    const tick = document.createElementNS(NS, "line");
-    tick.setAttribute("x1", String(inner.x));
-    tick.setAttribute("y1", String(inner.y));
-    tick.setAttribute("x2", String(outer.x));
-    tick.setAttribute("y2", String(outer.y));
-    tick.setAttribute("class", major ? "v3-arc-tick is-major" : "v3-arc-tick");
-    arcG.appendChild(tick);
+    const inner = polar(d, ARC_R - (major ? 10 : 5));
+    const outer = polar(d, ARC_R);
+    arcG.appendChild(svg("line", {
+      x1: inner.x, y1: inner.y, x2: outer.x, y2: outer.y,
+      class: major ? "v3-arc-tick is-major" : "v3-arc-tick",
+    }));
   }
-  arc.appendChild(arcG);
-  stage.appendChild(arc);
 
   const datumRefs: Record<string, DatumRef> = {};
-  const datums: { key: string; deg: number }[] = [
-    { key: "round", deg: -48 },
-    { key: "era", deg: -32 },
-    { key: "year", deg: -16 },
-    { key: "stability", deg: 0 },
-    { key: "food", deg: 16 },
-    { key: "population", deg: 32 },
-    { key: "resource", deg: 48 },
+  const datums: { key: string; deg: number; en: string }[] = [
+    { key: "round", deg: -38, en: "ROUND / 轮次" },
+    { key: "era", deg: -25.3, en: "ERA / 纪元" },
+    { key: "year", deg: -12.7, en: "YEAR / 星历" },
+    { key: "stability", deg: 0, en: "STABILITY / 稳定度" },
+    { key: "food", deg: 12.7, en: "FOOD / 食物" },
+    { key: "population", deg: 25.3, en: "POPULATION / 人口" },
+    { key: "resource", deg: 38, en: "RESOURCE / 资源" },
   ];
   for (const item of datums) {
-    const pos = polar(item.deg, 402);
+    const pos = polar(item.deg, DATUM_R);
     const box = el("div", { cls: "v3-datum" });
     box.style.left = pos.x + "px";
     box.style.top = pos.y + 10 + "px";
     const value = el("div", { cls: "v3-datum-value", text: "—" });
-    const label = el("div", { cls: "v3-datum-label", text: "" });
+    const label = el("div", { cls: "v3-datum-label", text: item.en });
     const sub = el("div", { cls: "v3-datum-sub", text: "" });
     append(box, value, label, sub);
     stage.appendChild(box);
-    datumRefs[item.key] = { value, sub };
-    // 刻度点
-    const dot = document.createElementNS(NS, "circle");
-    const mark = polar(item.deg, arcR);
-    dot.setAttribute("cx", String(mark.x));
-    dot.setAttribute("cy", String(mark.y));
-    dot.setAttribute("r", "2.6");
-    dot.setAttribute("class", "v3-arc-dot");
-    arcG.appendChild(dot);
+    datumRefs[item.key] = { root: box, value, sub };
+    const mark = polar(item.deg, ARC_R);
+    ringG.appendChild(svg("circle", { cx: mark.x, cy: mark.y, r: 2.4, class: "v3-arc-dot" }));
   }
-  const datumLabels: Record<string, { en: string; zh: string }> = {
-    round: { en: "ROUND / 轮次", zh: "第 1 轮文明" },
-    era: { en: "ERA / 纪元", zh: "黎明时代" },
-    year: { en: "YEAR / 星历", zh: "公元后 0 年" },
-    stability: { en: "STABILITY / 稳定度", zh: "基线之上" },
-    food: { en: "FOOD / 食物", zh: "储备" },
-    population: { en: "POPULATION / 人口", zh: "常住人口" },
-    resource: { en: "RESOURCE / 资源", zh: "相对值 · 六类" },
-  };
 
-  /* ---------------- era chip ---------------- */
-  const eraChip = el("div", { cls: "v3-era" });
-  eraChip.appendChild(el("i", { cls: "v3-era-dot" }));
-  const eraChipText = el("b", { text: "恒纪元" });
-  const eraChipEn = el("span", { text: "STABLE ERA" });
-  append(eraChip, eraChipText, eraChipEn);
-  stage.appendChild(eraChip);
+  /* ---------------- data window: closes the big ring ---------------- */
+  const dataWindow = svg("g");
+  const dwOuter = svg("path", {
+    d: "M " + polar(314, RING_OUT).x + " " + polar(314, RING_OUT).y +
+      " A " + RING_OUT + " " + RING_OUT + " 0 0 1 " + polar(46, RING_OUT).x + " " + polar(46, RING_OUT).y,
+    class: "v3-ring-line",
+  });
+  const dwInner = svg("path", {
+    d: "M " + polar(314, RING_IN).x + " " + polar(314, RING_IN).y +
+      " A " + RING_IN + " " + RING_IN + " 0 0 1 " + polar(46, RING_IN).x + " " + polar(46, RING_IN).y,
+    class: "v3-ring-line",
+  });
+  const dwFill = svg("path", {
+    d: "M " + polar(314, RING_OUT).x + " " + polar(314, RING_OUT).y +
+      " A " + RING_OUT + " " + RING_OUT + " 0 0 1 " + polar(46, RING_OUT).x + " " + polar(46, RING_OUT).y +
+      " L " + polar(46, RING_IN).x + " " + polar(46, RING_IN).y +
+      " A " + RING_IN + " " + RING_IN + " 0 0 0 " + polar(314, RING_IN).x + " " + polar(314, RING_IN).y + " Z",
+    class: "v3-data-window",
+  });
+  append(dataWindow, dwFill, dwOuter, dwInner,
+    svg("line", { x1: polar(314, RING_IN).x, y1: polar(314, RING_IN).y, x2: polar(314, RING_OUT).x, y2: polar(314, RING_OUT).y, class: "v3-ring-line" }),
+    svg("line", { x1: polar(46, RING_IN).x, y1: polar(46, RING_IN).y, x2: polar(46, RING_OUT).x, y2: polar(46, RING_OUT).y, class: "v3-ring-line" }),
+  );
+  ringG.appendChild(dataWindow);
+
+  /* ---------------- keys ---------------- */
+  const keysSvg = svg("svg", { class: "v3-keys", viewBox: "0 0 1600 900", role: "group", "aria-label": "功能导航" });
+  stage.appendChild(keysSvg);
+  const keys: KeySpec[] = [
+    { deg: 297.25, half: 16.75, idx: "01", label: "观测", en: "OBSERVATION", icon: "M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", action: () => shell.openModal("observatory") },
+    { deg: 263.75, half: 16.75, idx: "02", label: "科技", en: "TECHNOLOGY", icon: "M9 3h6M10 3v6l-5 8a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-8V3", action: () => shell.openModal("research") },
+    { deg: 230.25, half: 16.75, idx: "03", label: "建筑", en: "CONSTRUCTION", icon: "M4 21V9l8-5 8 5v12M8 21v-6h8v6M9 9h.01M15 9h.01", action: () => shell.openModal("build") },
+    { deg: 129.75, half: 16.75, idx: "04", label: "政治", en: "POLITICS", icon: "M4 21h16M6 21V9m4 12V9m4 12V9m4 12V9M3 9l9-5 9 5", action: () => shell.openModal("politics") },
+    { deg: 96.25, half: 16.75, idx: "05", label: "人事", en: "PERSONNEL", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6", action: () => shell.openModal("politics") },
+    { deg: 62.75, half: 16.75, idx: "06", label: "设置", en: "SETTINGS", icon: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2", action: () => shell.openModal("settings") },
+    { deg: 196.75, half: 16.75, idx: "07", label: "模拟存档", en: "SIMULATION SAVE", icon: "M5 3h11l3 3v15H5zM8 3v6h8M8 14h8M8 18h5", action: () => shell.openModal("saves") },
+    { deg: 163.25, half: 16.75, idx: "08", label: "时间流速", en: "TIME · 1×", icon: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2", action: () => toggleSpeedPanel() },
+  ];
+  for (const spec of keys) {
+    const g = svg("g", { class: "v3-key", role: "button", tabindex: "0", "aria-label": spec.label });
+    g.appendChild(svg("path", { d: sectorPath(spec.deg, spec.half, RING_IN, RING_OUT), class: "v3-key-face" }));
+    const mid = polar(spec.deg, (RING_IN + RING_OUT) / 2);
+    const iconG = svg("g", {
+      transform: "translate(" + (mid.x - 9) + "," + (mid.y - 30) + ") scale(.86)",
+      class: "v3-key-icon",
+    });
+    iconG.appendChild(svg("path", { d: spec.icon }));
+    g.appendChild(iconG);
+    const label = svg("text", { x: mid.x, y: mid.y + 2, class: "v3-key-label" });
+    label.textContent = spec.label;
+    g.appendChild(label);
+    const en = svg("text", { x: mid.x, y: mid.y + 16, class: "v3-key-en" });
+    en.textContent = spec.en;
+    g.appendChild(en);
+    const idxPos = polar(spec.deg, spec.deg > 180 ? RING_IN + 11 : RING_OUT - 11);
+    const idx = svg("text", { x: idxPos.x, y: idxPos.y, class: "v3-key-index" });
+    idx.textContent = spec.idx;
+    g.appendChild(idx);
+    on(g, "click", spec.action);
+    on(g, "keydown", (event) => {
+      const key = (event as KeyboardEvent).key;
+      if (key === "Enter" || key === " ") {
+        event.preventDefault();
+        spec.action();
+      }
+    });
+    keysSvg.appendChild(g);
+  }
 
   /* ---------------- dial ---------------- */
-  const staticRing = document.createElementNS(NS, "svg");
-  staticRing.setAttribute("class", "v3-dial-static");
-  staticRing.setAttribute("viewBox", "0 0 640 640");
-  const srG = document.createElementNS(NS, "g");
+  const dialRing = svg("svg", { class: "v3-dial-static", viewBox: "0 0 640 640", "aria-hidden": "true" });
+  const dialG = svg("g");
   for (let d = 0; d < 360; d += 3) {
     const major = d % 15 === 0;
     const a = (d * Math.PI) / 180;
-    const r0 = major ? 306 : 311;
-    const r1 = 318;
-    const line = document.createElementNS(NS, "line");
-    line.setAttribute("x1", String(320 + Math.sin(a) * r0));
-    line.setAttribute("y1", String(320 - Math.cos(a) * r0));
-    line.setAttribute("x2", String(320 + Math.sin(a) * r1));
-    line.setAttribute("y2", String(320 - Math.cos(a) * r1));
-    line.setAttribute("class", major ? "v3-tick is-major" : "v3-tick");
-    srG.appendChild(line);
+    const r0 = major ? 286 : 291;
+    const r1 = 299;
+    dialG.appendChild(svg("line", {
+      x1: 320 + Math.sin(a) * r0, y1: 320 - Math.cos(a) * r0,
+      x2: 320 + Math.sin(a) * r1, y2: 320 - Math.cos(a) * r1,
+      class: major ? "v3-tick is-major" : "v3-tick",
+    }));
   }
-  staticRing.appendChild(srG);
-  stage.appendChild(staticRing);
+  dialRing.appendChild(dialG);
+  stage.appendChild(dialRing);
 
   const rotor = el("div", { cls: "v3-rotor", attrs: { role: "button", tabindex: "0", "aria-label": "点击表盘：旋转一周后暂停" } });
   const disc = el("div", { cls: "v3-disc" });
   const discInner = el("div", { cls: "v3-disc-inner" });
-  const emblem = el("img", {
+  discInner.appendChild(el("img", {
     cls: "v3-emblem",
     attrs: { src: "./startup/council-emblem-v7.png", alt: "纪元存续理事会徽记", draggable: "false" },
-  });
+  }));
   const dialTitle = el("h1", { cls: "v3-dial-title", text: "纪元存续理事会" });
   const dialEn = el("div", { cls: "v3-dial-en", text: "EPOCH CONTINUITY COUNCIL" });
   const dialHint = el("div", { cls: "v3-dial-hint", text: "点击表盘 · 旋转一周后暂停" });
-  append(discInner, emblem, dialTitle, dialEn, dialHint);
+  const panelsToggle = el("button", { cls: "v3-panels-toggle", text: "隐藏侧栏", attrs: { type: "button" } });
+  append(discInner, dialTitle, dialEn, dialHint, panelsToggle);
   append(disc, discInner);
   rotor.appendChild(disc);
   stage.appendChild(rotor);
+  // put emblem first inside disc
+  discInner.insertBefore(discInner.querySelector("img")!, dialTitle);
 
   let spinning = false;
   function togglePauseByDial(): void {
@@ -203,12 +276,11 @@ export function createGameV3(shell: GameShell): GameV3Handle {
     }
     spinning = true;
     root.classList.add("is-spinning");
-    const duration = REDUCED?.matches ? 300 : 2400;
     window.setTimeout(() => {
       root.classList.remove("is-spinning");
       spinning = false;
       if (!shell.view()?.meta.paused) shell.api()?.actions.togglePause();
-    }, duration);
+    }, REDUCED?.matches ? 300 : 2400);
   }
   on(rotor, "click", togglePauseByDial);
   on(rotor, "keydown", (event) => {
@@ -219,116 +291,61 @@ export function createGameV3(shell: GameShell): GameV3Handle {
     }
   });
 
-  /* ---------------- ring function keys ---------------- */
-  const keysSvg = document.createElementNS(NS, "svg");
-  keysSvg.setAttribute("class", "v3-keys");
-  keysSvg.setAttribute("viewBox", "0 0 1600 900");
-  keysSvg.setAttribute("role", "group");
-  keysSvg.setAttribute("aria-label", "功能导航");
-  stage.appendChild(keysSvg);
+  /* ---------------- panels ---------------- */
+  const leftPanel = el("aside", { cls: "v3-side v3-side-left" });
+  const leftInner = el("div", { cls: "v3-side-inner" });
+  const leftHead = el("div", { cls: "v3-ph" });
+  leftHead.appendChild(el("b", { text: "编年史" }));
+  leftHead.appendChild(el("span", { text: "CHRONICLE" }));
+  leftHead.appendChild(el("em", { text: "01 / 06" }));
+  const leftMeta = el("div", { cls: "v3-pmeta" });
+  const leftFilters = el("div", { cls: "v3-filters" });
+  const leftScroll = el("div", { cls: "v3-side-scroll" });
+  const leftOpen = el("button", { cls: "v3-openlink", attrs: { type: "button" } });
+  leftOpen.appendChild(el("span", { text: "打开完整编年史" }));
+  leftOpen.appendChild(el("i", { text: "→" }));
+  const leftFoot = el("div", { cls: "v3-pfoot" });
+  append(leftFoot, el("span", { text: "END OF RECORD" }), el("span", { text: "PAGE 02 / 06" }));
+  append(leftInner, leftHead, leftMeta, leftFilters, leftScroll, leftOpen, leftFoot);
+  leftPanel.appendChild(leftInner);
+  stage.appendChild(leftPanel);
 
-  interface KeySpec {
-    deg: number;
-    half: number;
-    index: string;
-    label: string;
-    en: string;
-    action: () => void;
-  }
+  const rightPanel = el("aside", { cls: "v3-side v3-side-right" });
+  const rightInner = el("div", { cls: "v3-side-inner" });
+  const rightHead = el("div", { cls: "v3-ph" });
+  rightHead.appendChild(el("b", { text: "事件" }));
+  rightHead.appendChild(el("span", { text: "EVENTS" }));
+  const rightCode = el("em", { text: "E-000" });
+  rightHead.appendChild(rightCode);
+  const rightMeta = el("div", { cls: "v3-pmeta" });
+  const eventSlot = el("div", { cls: "v3-event-slot" });
+  const rightLogHead = el("div", { cls: "v3-loghead" });
+  rightLogHead.appendChild(el("span", { text: "事件簿 / LOGBOOK" }));
+  const rightLog = el("div", { cls: "v3-side-logs" });
+  const rightOpen = el("button", { cls: "v3-openlink", attrs: { type: "button" } });
+  rightOpen.appendChild(el("span", { text: "打开事件图鉴" }));
+  rightOpen.appendChild(el("i", { text: "→" }));
+  const rightFoot = el("div", { cls: "v3-pfoot" });
+  append(rightFoot, el("span", { text: "EVENT ARCHIVE" }), el("span", { text: "PAGE 03 / 06" }));
+  append(rightInner, rightHead, rightMeta, eventSlot, rightLogHead, rightLog, rightOpen, rightFoot);
+  rightPanel.appendChild(rightInner);
+  stage.appendChild(rightPanel);
 
-  const keys: KeySpec[] = [
-    { deg: 290, half: 9.5, index: "01", label: "观测", en: "OBSERVATION", action: () => shell.openModal("observatory") },
-    { deg: 270, half: 9.5, index: "02", label: "科技", en: "TECHNOLOGY", action: () => shell.openModal("research") },
-    { deg: 250, half: 9.5, index: "03", label: "建筑", en: "CONSTRUCTION", action: () => shell.openModal("build") },
-    { deg: 70, half: 9.5, index: "04", label: "政治", en: "POLITICS", action: () => shell.openModal("politics") },
-    { deg: 90, half: 9.5, index: "05", label: "人事", en: "PERSONNEL", action: () => shell.openModal("politics") },
-    { deg: 110, half: 9.5, index: "06", label: "设置", en: "SETTINGS", action: () => shell.openModal("settings") },
-    { deg: 200, half: 11, index: "07", label: "编年史", en: "CHRONICLE", action: () => openChronicle() },
-    { deg: 160, half: 11, index: "08", label: "时间流速", en: "TIME", action: () => toggleSpeedPanel() },
-  ];
+  /* ---------------- footer / era ---------------- */
+  const eraChip = el("div", { cls: "v3-era" });
+  eraChip.appendChild(el("i", { cls: "v3-era-dot" }));
+  const eraText = el("b", { text: "恒纪元" });
+  const eraEn = el("span", { text: "STABLE ERA" });
+  append(eraChip, eraText, eraEn);
+  stage.appendChild(eraChip);
 
-  for (const spec of keys) {
-    const g = document.createElementNS(NS, "g");
-    g.setAttribute("class", "v3-key");
-    g.setAttribute("role", "button");
-    g.setAttribute("tabindex", "0");
-    g.setAttribute("aria-label", spec.label);
-    const path = document.createElementNS(NS, "path");
-    path.setAttribute("d", sectorPath(spec.deg, spec.half, RING_IN, RING_OUT));
-    path.setAttribute("class", "v3-key-face");
-    g.appendChild(path);
-
-    const mid = polar(spec.deg, (RING_IN + RING_OUT) / 2);
-    const label = document.createElementNS(NS, "text");
-    label.setAttribute("x", String(mid.x));
-    label.setAttribute("y", String(mid.y - 1));
-    label.setAttribute("class", "v3-key-label");
-    label.textContent = spec.label;
-    g.appendChild(label);
-    const en = document.createElementNS(NS, "text");
-    en.setAttribute("x", String(mid.x));
-    en.setAttribute("y", String(mid.y + 15));
-    en.setAttribute("class", "v3-key-en");
-    en.textContent = spec.en;
-    g.appendChild(en);
-    const num = polar(spec.deg, spec.deg > 180 ? RING_IN + 14 : RING_OUT - 14);
-    const idx = document.createElementNS(NS, "text");
-    idx.setAttribute("x", String(num.x));
-    idx.setAttribute("y", String(num.y));
-    idx.setAttribute("class", "v3-key-index");
-    idx.textContent = spec.index;
-    g.appendChild(idx);
-
-    on(g, "click", spec.action);
-    on(g, "keydown", (event) => {
-      const key = (event as KeyboardEvent).key;
-      if (key === "Enter" || key === " ") {
-        event.preventDefault();
-        spec.action();
-      }
-    });
-    keysSvg.appendChild(g);
-  }
-
-  /* ---------------- bottom cards ---------------- */
-  const eventCard = el("button", { cls: "v3-card v3-card-event", attrs: { type: "button" } });
-  const eventCardHead = el("div", { cls: "v3-card-head" });
-  eventCardHead.appendChild(el("b", { text: "事件选择" }));
-  eventCardHead.appendChild(el("span", { text: "EVENT SELECT" }));
-  eventCardHead.appendChild(el("em", { cls: "v3-card-code", text: "E-000" }));
-  const eventCardTitle = el("div", { cls: "v3-card-title", text: "当前无事件" });
-  const eventCardSub = el("div", { cls: "v3-card-sub", text: "查看事件图鉴 · 已解锁 0 条" });
-  append(eventCard, eventCardHead, eventCardTitle, eventCardSub);
-  stage.appendChild(eventCard);
-
-  const logCard = el("button", { cls: "v3-card v3-card-log", attrs: { type: "button" } });
-  const logCardHead = el("div", { cls: "v3-card-head" });
-  logCardHead.appendChild(el("b", { text: "事件簿" }));
-  logCardHead.appendChild(el("span", { text: "LOGBOOK" }));
-  logCardHead.appendChild(el("em", { cls: "v3-card-code", text: "L-000" }));
-  const logCardTitle = el("div", { cls: "v3-card-title", text: "共 0 条记录" });
-  const logCardSub = el("div", { cls: "v3-card-sub", text: "记录文明的大小事件" });
-  append(logCard, logCardHead, logCardTitle, logCardSub);
-  stage.appendChild(logCard);
-
-  /* ---------------- corner marks ---------------- */
-  const corners = el("div", { cls: "v3-corners", attrs: { "aria-hidden": "true" } });
-  for (const key of ["tl", "tr", "bl", "br"]) corners.appendChild(el("span", { cls: "v3-corner is-" + key }));
-  stage.appendChild(corners);
-
-  /* ---------------- footer ---------------- */
   const foot = el("footer", { cls: "v3-foot" });
-  append(
-    foot,
-    el("span", { text: "TRISOLARIS CIVILIZATION SIMULATION" }),
-    el("span", { text: "OBSERVATION STATION 01 — v1.8.0" }),
-    el("span", { text: "END OF RECORD" }),
-  );
+  append(foot, el("span", { text: "OBSERVATION STATION 01" }), el("span", { text: "v1.8.0 · END OF RECORD" }));
   stage.appendChild(foot);
 
-  /* ---------------- drawers ---------------- */
+  /* ---------------- drawer (完整档案 / 图鉴) ---------------- */
   const scrim = el("div", { cls: "v3-scrim tri-hidden", attrs: { "aria-hidden": "true" } });
-  const drawer = el("aside", { cls: "v3-drawer tri-hidden", attrs: { "aria-label": "档案抽屉" } });
+  const drawer = el("aside", { cls: "v3-drawer tri-hidden", attrs: { "aria-label": "档案" } });
   const drawerHead = el("div", { cls: "v3-drawer-head" });
   const drawerKicker = el("span", { cls: "v3-drawer-kicker", text: "ARCHIVE" });
   const drawerTitle = el("h2", { cls: "v3-drawer-title", text: "档案" });
@@ -336,17 +353,8 @@ export function createGameV3(shell: GameShell): GameV3Handle {
   append(drawerHead, drawerKicker, drawerTitle, drawerClose);
   const drawerBody = el("div", { cls: "v3-drawer-body" });
   append(drawer, drawerHead, drawerBody);
-  root.appendChild(stage);
-  const applyScale = (): void => {
-    const w = root.clientWidth || (typeof window !== "undefined" ? window.innerWidth : 1600);
-    const h = root.clientHeight || (typeof window !== "undefined" ? window.innerHeight : 900);
-    const scale = Math.min(w / 1600, h / 900);
-    stage.style.setProperty("--v3-scale", String(Math.max(0.2, Math.min(2.4, scale))));
-  };
-  applyScale();
-  if (typeof window !== "undefined") window.addEventListener("resize", applyScale);
-  root.appendChild(scrim);
-  root.appendChild(drawer);
+  stage.appendChild(scrim);
+  stage.appendChild(drawer);
   on(drawerClose, "click", closeDrawer);
   on(scrim, "click", closeDrawer);
 
@@ -361,89 +369,6 @@ export function createGameV3(shell: GameShell): GameV3Handle {
     build(drawerBody);
     drawer.classList.remove("tri-hidden");
     scrim.classList.remove("tri-hidden");
-  }
-
-  function openChronicle(): void {
-    const view = shell.view();
-    const entries = deriveChronicleFromView(view);
-    openDrawer("CHRONICLE / 编年史", "文明编年史", (body) => {
-      if (entries.length === 0) {
-        body.appendChild(el("p", { cls: "v3-empty", text: "编年史尚未开卷。推进时间后，事件与抉择会在这里留下记录。" }));
-        return;
-      }
-      const list = el("div", { cls: "v3-log-list" });
-      for (const entry of entries.slice(0, 80)) list.appendChild(chronicleRow(entry));
-      body.appendChild(list);
-    });
-  }
-
-  function chronicleRow(entry: ChronicleEntry): HTMLElement {
-    const row = el("article", { cls: "v3-log-row" });
-    const meta = el("div", { cls: "v3-log-meta" });
-    meta.appendChild(el("span", { cls: "v3-log-year", text: Math.round(entry.year) + " 年" }));
-    meta.appendChild(el("span", { cls: "v3-log-kind", text: entry.kind === "event" ? "事件" : entry.kind === "death" ? "伤亡" : entry.kind === "major" ? "重大" : entry.kind === "disaster" ? "灾害" : "科学" }));
-    const text = el("div", { cls: "v3-log-text" });
-    text.appendChild(el("b", { text: entry.title }));
-    text.appendChild(el("span", { text: entry.detail }));
-    append(row, meta, text);
-    return row;
-  }
-
-  function openEvent(): void {
-    const view = shell.view();
-    const active = view?.events?.active ?? null;
-    if (!active) {
-      openCodex();
-      return;
-    }
-    openDrawer("EVENT / 事件抉择", active.title, (body) => {
-      body.appendChild(el("div", { cls: "v3-drawer-kicker", text: active.categoryName + " · 第 " + Math.round(active.triggerYear) + " 年" }));
-      body.appendChild(el("p", { cls: "v3-drawer-lead", text: active.short }));
-      const long = el("p", { cls: "v3-drawer-text", text: active.body });
-      body.appendChild(long);
-      const choices = el("div", { cls: "v3-choices" });
-      for (const choice of active.choices) {
-        const btn = el("button", { cls: "v3-choice", attrs: { type: "button" } });
-        if (!choice.available) btn.disabled = true;
-        btn.appendChild(el("b", { text: choice.label }));
-        btn.appendChild(el("span", { text: choice.description }));
-        if (choice.risk) btn.appendChild(el("em", { text: choice.risk }));
-        btn.addEventListener("click", () => {
-          shell.api()?.actions.resolveEvent(choice.id);
-          closeDrawer();
-        });
-        choices.appendChild(btn);
-      }
-      body.appendChild(choices);
-    });
-  }
-
-  function openCodex(): void {
-    const view = shell.view();
-    const history = view?.events?.history ?? [];
-    openDrawer("CODEX / 事件图鉴", "事件图鉴", (body) => {
-      body.appendChild(el("p", { cls: "v3-drawer-lead", text: "已解锁 " + history.length + " 条。未经历的事件保持未记录，随着文明推进逐步解锁。" }));
-      const list = el("div", { cls: "v3-codex-list" });
-      for (const item of history.slice(0, 40)) {
-        const row = el("div", { cls: "v3-codex-row" });
-        row.appendChild(el("span", { cls: "v3-codex-year", text: Math.round(item.year) + " 年" }));
-        const text = el("div", { cls: "v3-codex-text" });
-        text.appendChild(el("b", { text: item.title }));
-        text.appendChild(el("span", { text: item.choiceLabel + " · " + item.outcome }));
-        row.appendChild(text);
-        list.appendChild(row);
-      }
-      for (let i = 0; i < 6; i += 1) {
-        const row = el("div", { cls: "v3-codex-row is-locked" });
-        row.appendChild(el("span", { cls: "v3-codex-year", text: "——" }));
-        const text = el("div", { cls: "v3-codex-text" });
-        text.appendChild(el("b", { text: "未记录" }));
-        text.appendChild(el("span", { text: "尚未观测到的事件" }));
-        row.appendChild(text);
-        list.appendChild(row);
-      }
-      body.appendChild(list);
-    });
   }
 
   /* ---------------- speed panel ---------------- */
@@ -465,8 +390,184 @@ export function createGameV3(shell: GameShell): GameV3Handle {
     speedPanel.classList.toggle("tri-hidden");
   }
 
-  on(eventCard, "click", openEvent);
-  on(logCard, "click", openChronicle);
+  /* ---------------- chronicle panel ---------------- */
+  let chronicleEntries: ChronicleEntry[] = [];
+  let chronicleKey = "";
+  let chronicleFilter: "all" | "major" | "casualty" = "all";
+  const filterButtons = new Map<string, HTMLButtonElement>();
+  for (const item of [
+    { id: "all", label: "全部" },
+    { id: "major", label: "重大" },
+    { id: "casualty", label: "伤亡" },
+  ]) {
+    const btn = el("button", { cls: "v3-filter", text: item.label, attrs: { type: "button" } });
+    btn.addEventListener("click", () => {
+      chronicleFilter = item.id as "all" | "major" | "casualty";
+      chronicleKey = "";
+      renderChronicle();
+      syncFilters();
+    });
+    filterButtons.set(item.id, btn);
+    leftFilters.appendChild(btn);
+  }
+  function syncFilters(): void {
+    for (const [id, btn] of filterButtons) btn.classList.toggle("is-on", id === chronicleFilter);
+  }
+  syncFilters();
+
+  function renderChronicle(): void {
+    const counts = chronicleKindCounts(chronicleEntries);
+    const major = chronicleEntries.filter((entry) => entry.importance >= 4 || entry.kind === "major").length;
+    clear(leftMeta);
+    append(leftMeta,
+      el("span", { text: "共 " + chronicleEntries.length + " 条" }),
+      el("span", { text: "重大 " + major }),
+      el("span", { text: "伤亡 " + (counts.death ?? 0) }),
+    );
+    const filtered = chronicleEntries.filter((entry) => {
+      if (chronicleFilter === "major") return entry.importance >= 4 || entry.kind === "major";
+      if (chronicleFilter === "casualty") return entry.kind === "death";
+      return true;
+    });
+    const scrollTop = leftScroll.scrollTop;
+    clear(leftScroll);
+    if (filtered.length === 0) {
+      leftScroll.appendChild(el("p", { cls: "v3-side-empty", text: "编年史尚未开卷。推进时间后，事件与抉择会在这里留下记录。" }));
+    } else {
+      for (const entry of filtered.slice(0, 120)) {
+        const row = el("div", { cls: "v3-entry" + (entry.importance >= 4 || entry.kind === "major" ? " is-major" : "") });
+        const head = el("div", { cls: "v3-entry-head" });
+        head.appendChild(el("b", { text: Math.round(entry.year) + " 年" }));
+        head.appendChild(el("span", { text: entry.kind === "event" ? "事件" : entry.kind === "death" ? "伤亡" : entry.kind === "major" ? "重大" : entry.kind === "disaster" ? "灾害" : "科学" }));
+        row.appendChild(head);
+        row.appendChild(el("div", { cls: "v3-entry-title", text: entry.title }));
+        if (entry.detail) row.appendChild(el("div", { cls: "v3-entry-detail", text: entry.detail }));
+        leftScroll.appendChild(row);
+      }
+    }
+    leftScroll.scrollTop = scrollTop;
+  }
+
+  leftOpen.addEventListener("click", () => {
+    openDrawer("CHRONICLE / 编年史", "文明编年史", (body) => {
+      if (chronicleEntries.length === 0) {
+        body.appendChild(el("p", { cls: "v3-empty", text: "编年史尚未开卷。" }));
+        return;
+      }
+      const list = el("div", { cls: "v3-log-list" });
+      for (const entry of chronicleEntries.slice(0, 200)) {
+        const row = el("article", { cls: "v3-log-row" });
+        const meta = el("div", { cls: "v3-log-meta" });
+        meta.appendChild(el("span", { cls: "v3-log-year", text: Math.round(entry.year) + " 年" }));
+        meta.appendChild(el("span", { cls: "v3-log-kind", text: entry.kind === "event" ? "事件" : entry.kind === "death" ? "伤亡" : entry.kind === "major" ? "重大" : entry.kind === "disaster" ? "灾害" : "科学" }));
+        const text = el("div", { cls: "v3-log-text" });
+        text.appendChild(el("b", { text: entry.title }));
+        if (entry.detail) text.appendChild(el("span", { text: entry.detail }));
+        append(row, meta, text);
+        list.appendChild(row);
+      }
+      body.appendChild(list);
+    });
+  });
+
+  /* ---------------- event panel ---------------- */
+  let eventKey = "";
+  function renderEventPanel(view: ViewModel): void {
+    const events = view.events;
+    const active = events?.active ?? null;
+    const history = events?.history ?? [];
+    const nextKey = (active?.defId ?? "none") + "|" + history.length + "|" + (events?.pendingCount ?? 0);
+    if (nextKey === eventKey) return;
+    eventKey = nextKey;
+    clear(rightMeta);
+    append(rightMeta,
+      el("span", { text: "本轮" }),
+      el("span", { text: "星历 " + Math.round(view.meta.calendarYear) }),
+      el("span", { text: "待决 " + (events?.pendingCount ?? 0) }),
+    );
+    setText(rightCode, active ? "E-" + String(active.triggerYear).padStart(3, "0") : "E-000");
+    clear(eventSlot);
+    if (active) {
+      const card = el("div", { cls: "v3-event-card" });
+      card.appendChild(el("span", { cls: "v3-event-tag", text: active.categoryName + " · " + active.category.toUpperCase() }));
+      card.appendChild(el("h3", { text: active.title }));
+      card.appendChild(el("p", { text: active.short }));
+      card.appendChild(el("div", { cls: "v3-event-rem", text: events?.outcomePending ? "结算中 · 等待报告" : "未处理将按默认选项结算" }));
+      const choices = el("div", { cls: "v3-choices" });
+      for (const choice of active.choices) {
+        const btn = el("button", { cls: "v3-choice", attrs: { type: "button" } });
+        if (!choice.available) btn.disabled = true;
+        btn.appendChild(el("b", { text: choice.label }));
+        btn.appendChild(el("span", { text: choice.description }));
+        btn.addEventListener("click", () => shell.api()?.actions.resolveEvent(choice.id));
+        choices.appendChild(btn);
+      }
+      card.appendChild(choices);
+      eventSlot.appendChild(card);
+    } else {
+      const empty = el("div", { cls: "v3-event-empty" });
+      empty.appendChild(el("b", { text: "当前无事件" }));
+      const last = history.length > 0 ? history[history.length - 1] : null;
+      empty.appendChild(el("span", { text: last ? "最近：" + Math.round(last.year) + " 年 · " + last.title : "文明在噪声中继续推进" }));
+      eventSlot.appendChild(empty);
+    }
+    clear(rightLog);
+    for (const item of history.slice(-5).reverse()) {
+      const row = el("div", { cls: "v3-logrow" });
+      row.appendChild(el("span", { cls: "v3-logrow-year", text: String(Math.round(item.year)) }));
+      const text = el("div", { cls: "v3-logrow-text" });
+      text.appendChild(el("b", { text: item.title }));
+      text.appendChild(el("small", { text: item.choiceLabel }));
+      row.appendChild(text);
+      rightLog.appendChild(row);
+    }
+    if (history.length === 0) rightLog.appendChild(el("p", { cls: "v3-side-empty", text: "事件簿尚未记录。" }));
+  }
+
+  rightOpen.addEventListener("click", () => {
+    const history = shell.view()?.events?.history ?? [];
+    openDrawer("CODEX / 事件图鉴", "事件图鉴", (body) => {
+      body.appendChild(el("p", { cls: "v3-drawer-lead", text: "已解锁 " + history.length + " 条。未经历的事件保持未记录，随着文明推进逐步解锁。" }));
+      const list = el("div", { cls: "v3-codex-list" });
+      for (const item of history.slice(-80).reverse()) {
+        const row = el("div", { cls: "v3-codex-row" });
+        row.appendChild(el("span", { cls: "v3-codex-year", text: Math.round(item.year) + " 年" }));
+        const text = el("div", { cls: "v3-codex-text" });
+        text.appendChild(el("b", { text: item.title }));
+        text.appendChild(el("span", { text: item.choiceLabel + " · " + item.outcome }));
+        row.appendChild(text);
+        list.appendChild(row);
+      }
+      for (let i = 0; i < 6; i += 1) {
+        const row = el("div", { cls: "v3-codex-row is-locked" });
+        row.appendChild(el("span", { cls: "v3-codex-year", text: "——" }));
+        const text = el("div", { cls: "v3-codex-text" });
+        text.appendChild(el("b", { text: "未记录" }));
+        text.appendChild(el("span", { text: "尚未观测到的事件" }));
+        row.appendChild(text);
+        list.appendChild(row);
+      }
+      body.appendChild(list);
+    });
+  });
+
+  /* ---------------- panels toggle ---------------- */
+  on(panelsToggle, "click", (event) => {
+    event.stopPropagation();
+    const hidden = root.classList.toggle("is-panels-hidden");
+    setText(panelsToggle, hidden ? "显示侧栏" : "隐藏侧栏");
+  });
+
+  /* ---------------- scale ---------------- */
+  root.appendChild(stage);
+  const applyScale = (): void => {
+    const w = root.clientWidth || (typeof window !== "undefined" ? window.innerWidth : 1600);
+    const h = root.clientHeight || (typeof window !== "undefined" ? window.innerHeight : 900);
+    const scale = Math.min(w / 1600, h / 900);
+    stage.style.setProperty("--v3-scale", String(Math.max(0.2, Math.min(2.4, scale))));
+  };
+  applyScale();
+  if (typeof window !== "undefined") window.addEventListener("resize", applyScale);
 
   /* ---------------- update ---------------- */
   function fmt(value: number, digits = 0): string {
@@ -476,72 +577,47 @@ export function createGameV3(shell: GameShell): GameV3Handle {
 
   function update(view: ViewModel): void {
     const meta = view.meta;
-    const paused = meta.paused;
-    root.classList.toggle("is-paused", paused);
-    setText(dialHint, paused ? "已暂停 · 点击表盘继续" : "点击表盘 · 旋转一周后暂停");
-    root.classList.toggle("is-chaotic", view.environment.tempC < -15 || view.environment.tempC > 55);
-
-    const round = datumRefs.round;
-    setText(round.value, "01");
-    setText(round.sub, "第 1 轮文明");
-
-    const era = datumRefs.era;
-    setText(era.value, "E" + meta.era);
-    setText(era.sub, view.civ.era.name);
-
-    const year = datumRefs.year;
-    setText(year.value, fmt(Math.round(meta.calendarYear)));
-    setText(year.sub, "公元后 " + Math.round(meta.calendarYear) + " 年");
-
-    const stability = datumRefs.stability;
-    setText(stability.value, fmt(Math.round(view.civ.stability.value)));
-    setText(stability.sub, view.civ.stability.label);
-
+    root.classList.toggle("is-paused", meta.paused);
+    setText(dialHint, meta.paused ? "已暂停 · 点击表盘继续" : "点击表盘 · 旋转一周后暂停");
+    setText(datumRefs.round.value, "01");
+    setText(datumRefs.round.sub, "第 1 轮文明");
+    setText(datumRefs.era.value, "E" + meta.era);
+    setText(datumRefs.era.sub, view.civ.era.name);
+    setText(datumRefs.year.value, fmt(Math.round(meta.calendarYear)));
+    setText(datumRefs.year.sub, "公元后 " + Math.round(meta.calendarYear) + " 年");
+    setText(datumRefs.stability.value, fmt(Math.round(view.civ.stability.value)));
+    setText(datumRefs.stability.sub, view.civ.stability.label);
     const food = view.resources.find((r) => r.id === "food");
     setText(datumRefs.food.value, food ? fmt(Math.round(food.amount)) : "—");
-    setText(datumRefs.food.sub, food && food.consumed > 0 ? "可支撑 " + fmt(food.amount / Math.max(1, food.consumed * 0.5), 1) + " 年" : "储备");
-
+    setText(datumRefs.food.sub, food ? "可支撑 " + fmt(food.amount / Math.max(1, food.consumed || 1), 1) + " 年" : "储备");
     const population = view.civ.population.total;
     setText(datumRefs.population.value, population >= 10000 ? fmt(population / 10000, 2) + "万" : fmt(Math.round(population)));
-    setText(datumRefs.population.sub, "较上年 " + (view.civ.population.growthPerYear >= 0 ? "+" : "") + fmt(view.civ.population.growthPerYear / Math.max(1, population) * 100, 1) + "%");
-
+    setText(datumRefs.population.sub, "较上年 " + (view.civ.population.growthPerYear >= 0 ? "+" : "") + fmt((view.civ.population.growthPerYear / Math.max(1, population)) * 100, 1) + "%");
     const unlocked = view.resources.filter((r) => !r.locked);
     const avg = unlocked.length === 0 ? 0 : unlocked.reduce((sum, r) => sum + r.ratio, 0) / unlocked.length;
     setText(datumRefs.resource.value, fmt(Math.round(avg * 100)) + "%");
     setText(datumRefs.resource.sub, "相对值 · " + unlocked.length + " 类");
 
-    for (const key of Object.keys(datumRefs)) {
-      const label = datumLabels[key];
-      const box = datumRefs[key].value.parentElement;
-      const labelEl = box?.querySelector(".v3-datum-label");
-      if (labelEl) setText(labelEl, label.en);
-    }
-
     const chaotic = view.environment.tempC < -15 || view.environment.tempC > 55;
-    setText(eraChipText, chaotic ? "乱纪元" : "恒纪元");
-    setText(eraChipEn, chaotic ? "CHAOTIC ERA" : "STABLE ERA");
+    setText(eraText, chaotic ? "乱纪元" : "恒纪元");
+    setText(eraEn, chaotic ? "CHAOTIC ERA" : "STABLE ERA");
     eraChip.classList.toggle("is-chaotic", chaotic);
 
-    const events = view.events;
-    const active = events?.active ?? null;
-    const history = events?.history ?? [];
-    setText(eventCardHead.querySelector(".v3-card-code"), active ? "E-" + String(active.triggerYear).padStart(3, "0") : "E-000");
-    setText(eventCardTitle, active ? active.title : "当前无事件");
-    setText(eventCardSub, active ? active.categoryName + " · 点击做出选择" : "查看事件图鉴 · 已解锁 " + history.length + " 条");
-    eventCard.classList.toggle("is-active", Boolean(active));
+    const entries = deriveChronicleFromView(view);
+    chronicleEntries = entries;
+    const signature = chronicleSignature(entries) + "|" + chronicleFilter;
+    if (signature !== chronicleKey) {
+      chronicleKey = signature;
+      renderChronicle();
+    }
 
-    setText(logCardHead.querySelector(".v3-card-code"), "L-" + String(history.length).padStart(3, "0"));
-    setText(logCardTitle, "共 " + history.length + " 条记录");
-    const last = history.length > 0 ? history[history.length - 1] : null;
-    setText(logCardSub, last ? "最近：第 " + Math.round(last.year) + " 年 · " + last.title : "记录文明的大小事件");
+    renderEventPanel(view);
 
     for (const btn of speedButtons) {
       const index = Number(btn.dataset.speed);
-      btn.classList.toggle("is-active", !paused && index === meta.speedIndex);
+      btn.classList.toggle("is-active", !meta.paused && index === meta.speedIndex);
     }
-
     setText(mastFile, "档案编号 TRS-EC-" + String(1000 + meta.turn).slice(-4));
-    setText(mastState, "观测站 01 · " + (paused ? "暂停" : meta.speedValue + "×"));
   }
 
   function destroy(): void {
