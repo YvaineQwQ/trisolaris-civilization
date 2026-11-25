@@ -194,7 +194,7 @@ export function createGameV3(shell: GameShell): GameV3Handle {
     { deg: 263.75, half: 16.75, idx: "02", label: "科技", en: "TECHNOLOGY", icon: "M9 3h6M10 3v6l-5 8a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-8V3", action: () => shell.openModal("research") },
     { deg: 230.25, half: 16.75, idx: "03", label: "建筑", en: "CONSTRUCTION", icon: "M4 21V9l8-5 8 5v12M8 21v-6h8v6M9 9h.01M15 9h.01", action: () => shell.openModal("build") },
     { deg: 129.75, half: 16.75, idx: "04", label: "政治", en: "POLITICS", icon: "M4 21h16M6 21V9m4 12V9m4 12V9m4 12V9M3 9l9-5 9 5", action: () => shell.openModal("politics") },
-    { deg: 96.25, half: 16.75, idx: "05", label: "人事", en: "PERSONNEL", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6", action: () => shell.openModal("politics") },
+    { deg: 96.25, half: 16.75, idx: "05", label: "编年史", en: "CHRONICLE", icon: "M4 5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2zM8 7h8M8 11h8M8 15h5", action: () => openChronicleFull() },
     { deg: 62.75, half: 16.75, idx: "06", label: "设置", en: "SETTINGS", icon: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2", action: () => shell.openModal("settings") },
     { deg: 196.75, half: 16.75, idx: "07", label: "模拟存档", en: "SIMULATION SAVE", icon: "M5 3h11l3 3v15H5zM8 3v6h8M8 14h8M8 18h5", action: () => shell.openModal("saves") },
     { deg: 163.25, half: 16.75, idx: "08", label: "时间流速", en: "TIME · 1×", icon: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2", action: () => toggleSpeedPanel() },
@@ -442,13 +442,18 @@ export function createGameV3(shell: GameShell): GameV3Handle {
         row.appendChild(head);
         row.appendChild(el("div", { cls: "v3-entry-title", text: entry.title }));
         if (entry.detail) row.appendChild(el("div", { cls: "v3-entry-detail", text: entry.detail }));
+        row.addEventListener("click", () => openChronicleFull(entry.id));
         leftScroll.appendChild(row);
       }
     }
     leftScroll.scrollTop = scrollTop;
   }
 
-  leftOpen.addEventListener("click", () => {
+  leftHead.style.cursor = "pointer";
+  leftHead.addEventListener("click", () => openChronicleFull());
+  leftOpen.addEventListener("click", () => openChronicleFull());
+  // 旧抽屉式完整编年史保留为兜底（不再从主界面入口进入）
+  const legacyChronicleDrawer = (): void => {
     openDrawer("CHRONICLE / 编年史", "文明编年史", (body) => {
       if (chronicleEntries.length === 0) {
         body.appendChild(el("p", { cls: "v3-empty", text: "编年史尚未开卷。" }));
@@ -468,7 +473,8 @@ export function createGameV3(shell: GameShell): GameV3Handle {
       }
       body.appendChild(list);
     });
-  });
+  };
+  void legacyChronicleDrawer;
 
   /* ---------------- event panel ---------------- */
   let eventKey = "";
@@ -558,6 +564,107 @@ export function createGameV3(shell: GameShell): GameV3Handle {
     setText(panelsToggle, hidden ? "显示侧栏" : "隐藏侧栏");
   });
 
+  /* ---------------- fullscreen chronicle ---------------- */
+  const fullPage = el("section", { cls: "v3-fullpage tri-hidden", attrs: { "aria-label": "完整编年史" } });
+  const fullHead = el("header", { cls: "v3-full-head" });
+  const fullTitleWrap = el("div", { cls: "v3-full-titlewrap" });
+  fullTitleWrap.appendChild(el("span", { cls: "v3-full-kicker", text: "CHRONICLE / 编年史 · 完整档案" }));
+  fullTitleWrap.appendChild(el("h1", { cls: "v3-full-title", text: "文明编年史" }));
+  const fullCounts = el("div", { cls: "v3-full-counts", text: "" });
+  const fullClose = el("button", { cls: "v3-full-close", text: "返回主界面 ×", attrs: { type: "button" } });
+  append(fullHead, fullTitleWrap, fullCounts, fullClose);
+  const fullBody = el("div", { cls: "v3-full-body" });
+  const fullInner = el("div", { cls: "v3-full-inner" });
+  const fullAside = el("aside", { cls: "v3-full-aside" });
+  const fullAsideTitle = el("div", { cls: "v3-full-asidehead", text: "档案索引 / INDEX" });
+  const fullFilters = el("div", { cls: "v3-full-filters" });
+  const fullAsideMeta = el("div", { cls: "v3-full-asidemeta" });
+  append(fullAside, fullAsideTitle, fullFilters, fullAsideMeta);
+  const fullList = el("div", { cls: "v3-full-list" });
+  append(fullInner, fullAside, fullList);
+  fullBody.appendChild(fullInner);
+  append(fullPage, fullHead, fullBody);
+  stage.appendChild(fullPage);
+
+  let fullFilter: "all" | "major" | "casualty" = "all";
+  const fullFilterButtons = new Map<string, HTMLButtonElement>();
+  for (const item of [
+    { id: "all", label: "全部记录" },
+    { id: "major", label: "仅重大" },
+    { id: "casualty", label: "仅伤亡" },
+  ]) {
+    const btn = el("button", { cls: "v3-full-filter", text: item.label, attrs: { type: "button" } });
+    btn.addEventListener("click", () => {
+      fullFilter = item.id as "all" | "major" | "casualty";
+      syncFullFilters();
+      renderFullChronicle();
+    });
+    fullFilterButtons.set(item.id, btn);
+    fullFilters.appendChild(btn);
+  }
+  function syncFullFilters(): void {
+    for (const [id, btn] of fullFilterButtons) btn.classList.toggle("is-on", id === fullFilter);
+  }
+  syncFullFilters();
+
+  function openChronicleFull(focusId?: string): void {
+    fullPage.classList.remove("tri-hidden");
+    renderFullChronicle(focusId);
+  }
+  function closeChronicleFull(): void {
+    fullPage.classList.add("tri-hidden");
+  }
+  on(fullClose, "click", closeChronicleFull);
+  const onFullKey = (event: KeyboardEvent): void => {
+    if (event.key === "Escape" && !fullPage.classList.contains("tri-hidden")) {
+      event.preventDefault();
+      closeChronicleFull();
+    }
+  };
+  if (typeof window !== "undefined") window.addEventListener("keydown", onFullKey);
+
+  function renderFullChronicle(focusId?: string): void {
+    const counts = chronicleKindCounts(chronicleEntries);
+    const major = chronicleEntries.filter((entry) => entry.importance >= 4 || entry.kind === "major").length;
+    setText(fullCounts, "共 " + chronicleEntries.length + " 条 · 重大 " + major + " · 伤亡 " + (counts.death ?? 0) + " · END OF RECORD");
+    setText(fullAsideMeta,
+      "共 " + chronicleEntries.length + " 条记录。按星历倒序排列；点击左侧编年史任意条目可回到此处定位。");
+    const filtered = chronicleEntries.filter((entry) => {
+      if (fullFilter === "major") return entry.importance >= 4 || entry.kind === "major";
+      if (fullFilter === "casualty") return entry.kind === "death";
+      return true;
+    });
+    clear(fullList);
+    if (filtered.length === 0) {
+      fullList.appendChild(el("p", { cls: "v3-full-empty", text: "编年史尚未开卷。推进时间后，事件与抉择会在这里留下记录。" }));
+      return;
+    }
+    for (const entry of filtered.slice(0, 300)) {
+      const row = el("article", { cls: "v3-full-entry" + (entry.importance >= 4 || entry.kind === "major" ? " is-major" : "") });
+      row.dataset.entryId = entry.id;
+      const left = el("div", { cls: "v3-full-entry-meta" });
+      left.appendChild(el("span", { cls: "v3-full-entry-year", text: Math.round(entry.year) + " 年" }));
+      left.appendChild(el("span", { cls: "v3-full-entry-kind", text: entry.kind === "event" ? "事件" : entry.kind === "death" ? "伤亡" : entry.kind === "major" ? "重大" : entry.kind === "disaster" ? "灾害" : "科学" }));
+      const text = el("div", { cls: "v3-full-entry-text" });
+      text.appendChild(el("h3", { text: entry.title }));
+      if (entry.detail) text.appendChild(el("p", { text: entry.detail }));
+      append(row, left, text);
+      fullList.appendChild(row);
+    }
+    if (focusId) {
+      window.setTimeout(() => {
+        const nodes = fullList.querySelectorAll<HTMLElement>(".v3-full-entry");
+        for (const node of Array.from(nodes)) {
+          if (node.dataset.entryId === focusId) {
+            node.scrollIntoView({ block: "center" });
+            node.classList.add("is-focus");
+            break;
+          }
+        }
+      }, 0);
+    }
+  }
+
   /* ---------------- scale ---------------- */
   root.appendChild(stage);
   const applyScale = (): void => {
@@ -622,6 +729,7 @@ export function createGameV3(shell: GameShell): GameV3Handle {
 
   function destroy(): void {
     if (typeof window !== "undefined") window.removeEventListener("resize", applyScale);
+    if (typeof window !== "undefined") window.removeEventListener("keydown", onFullKey);
     root.remove();
   }
 
