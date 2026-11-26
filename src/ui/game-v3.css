@@ -907,3 +907,19 @@ body.tri-v3-body #app { background: #f4f4f2; }
 
 /* v4.1: keep event-result actions visible (restore original scale for that modal) */
 .tri-game.is-v3 .tri-modal-eventResult .tri-modal-content { zoom: 1 !important; }
+
+
+/* v4.2: event choice secondary copy — larger and higher contrast */
+.v3-event-window-choice p { font-size: 13px !important; line-height: 1.7 !important; color: #2b2b2b !important; }
+.v3-event-window-choice .v3-event-window-choicehead b { font-size: 15px !important; }
+.v3-event-window-preview span { font-size: 10.5px !important; padding: 4px 7px !important; color: #3f3f3c !important; border-color: rgba(20,20,20,.32) !important; }
+.v3-event-window-risk { font-size: 10px !important; color: #2b2b2b !important; }
+.v3-event-window-choice.is-selected p { color: rgba(244,244,242,.92) !important; }
+.v3-event-window-choice.is-selected .v3-event-window-preview span { color: rgba(244,244,242,.92) !important; border-color: rgba(244,244,242,.42) !important; }
+.v3-event-window-choice.is-selected .v3-event-window-risk { color: rgba(244,244,242,.82) !important; }
+.v3-forecast-bottom { font-size: 11.5px !important; color: #3f3f3c !important; }
+.v3-forecast-note { font-size: 11px !important; color: #5a5a56 !important; }
+.v3-event-window-hint { font-size: 9.5px !important; color: #5a5a56 !important; }
+.v3-event-side .v3-event-window-choicehead em { font-size: 10.5px !important; color: #4b4b49 !important; }
+.v3-choice span { font-size: 12px !important; line-height: 1.55 !important; color: #3f3f3c !important; }
+.v3-choice b { font-size: 13.5px !important; }
