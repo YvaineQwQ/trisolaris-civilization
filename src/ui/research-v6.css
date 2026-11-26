@@ -123,9 +123,9 @@
 .tri-v6-svg .tri-v6-band { fill: rgba(255, 255, 255, 0.5); stroke: rgba(20, 20, 20, 0.06); }
 .tri-v6-svg .tri-v6-band.is-alt { fill: rgba(240, 240, 232, 0.55); }
 .tri-v6-svg .tri-v6-band.is-dim { opacity: 0.25; }
-.tri-v6-erahead { font: 600 12px/1 "Noto Sans SC", sans-serif; fill: #4b4b44; letter-spacing: 0.04em; }
+.tri-v6-erahead { font: 600 12px/1 var(--font-sans), sans-serif; fill: #4b4b44; letter-spacing: 0.04em; }
 .tri-v6-erahead.is-current { fill: #1c1c1c; font-weight: 800; }
-.tri-v6-branchlabel { font: 700 12px/1 "Noto Sans SC", sans-serif; fill: #1c1c1c; }
+.tri-v6-branchlabel { font: 700 12px/1 var(--font-sans), sans-serif; fill: #1c1c1c; }
 .tri-v6-branchcount { font: 10px/1 Consolas, monospace; fill: #6a6a60; }
 .tri-v6-edge { fill: none; stroke: rgba(20, 20, 20, 0.22); stroke-width: 1.1; }
 .tri-v6-edge.is-done { stroke: #6f8f00; }
@@ -135,7 +135,7 @@
 .tri-v6-node { cursor: pointer; outline: none; }
 .tri-v6-node.is-dim { opacity: 0.18; }
 .tri-v6-noderect { fill: #fff; stroke: rgba(20, 20, 20, 0.35); stroke-width: 1; }
-.tri-v6-nodename { font: 600 10.5px/1 "Noto Sans SC", sans-serif; fill: #1c1c1c; pointer-events: none; }
+.tri-v6-nodename { font: 600 10.5px/1 var(--font-sans), sans-serif; fill: #1c1c1c; pointer-events: none; }
 .tri-v6-nodemeta { font: 9px/1 Consolas, monospace; fill: #6a6a60; pointer-events: none; }
 .tri-v6-node.is-researched .tri-v6-noderect { fill: #eef7d6; stroke: #6f8f00; }
 .tri-v6-node.is-active .tri-v6-noderect { fill: #1c1c1c; stroke: #1c1c1c; }

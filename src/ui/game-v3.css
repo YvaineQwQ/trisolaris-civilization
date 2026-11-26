@@ -112,7 +112,7 @@ body.tri-v3-body #app { background: #f4f4f2; }
 }
 .v3-emblem { width: 252px; height: auto; margin-top: -8px; user-select: none; pointer-events: none; }
 .v3-dial-title {
-  margin: 14px 0 0; font-family: var(--font-serif, "Songti SC", "SimSun", serif);
+  margin: 14px 0 0; font-family: var(--font-sans, "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif);
   font-size: 36px; font-weight: 700; letter-spacing: .24em; text-indent: .24em; color: #f7f7f5; pointer-events: none;
 }
 .v3-dial-en { margin-top: 12px; font-family: var(--font-tech, monospace); font-size: 9px; letter-spacing: .28em; color: rgba(244,244,242,.5); pointer-events: none; }
@@ -147,7 +147,7 @@ body.tri-v3-body #app { background: #f4f4f2; }
 .v3-side-left .v3-side-inner { left: 30px; }
 .v3-side-right .v3-side-inner { right: 30px; }
 .v3-ph { display: flex; align-items: baseline; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid #141414; }
-.v3-ph b { font-family: var(--font-serif, "Songti SC", serif); font-size: 18px; letter-spacing: .12em; font-weight: 700; }
+.v3-ph b { font-family: var(--font-sans, "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif); font-size: 18px; letter-spacing: .12em; font-weight: 700; }
 .v3-ph span { font-family: var(--font-tech, monospace); font-size: 6.5px; letter-spacing: .2em; color: #8b8b87; text-transform: uppercase; }
 .v3-ph em { margin-left: auto; font-style: normal; font-family: var(--font-tech, monospace); font-size: 6.5px; color: #8b8b87; letter-spacing: .1em; }
 .v3-pmeta { margin-top: 10px; display: flex; gap: 10px; font-family: var(--font-tech, monospace); font-size: 7px; letter-spacing: .1em; color: #8b8b87; text-transform: uppercase; }
@@ -173,7 +173,7 @@ body.tri-v3-body #app { background: #f4f4f2; }
 .v3-event-slot { margin-top: 12px; }
 .v3-event-card { border: 1px solid #141414; background: #ffffff; padding: 11px 11px 9px; }
 .v3-event-tag { display: inline-block; padding: 2px 6px; border: 1px solid #141414; font-family: var(--font-tech, monospace); font-size: 6.5px; letter-spacing: .16em; text-transform: uppercase; }
-.v3-event-card h3 { margin: 8px 0 0; font-family: var(--font-serif, "Songti SC", serif); font-size: 19px; letter-spacing: .1em; }
+.v3-event-card h3 { margin: 8px 0 0; font-family: var(--font-sans, "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif); font-size: 19px; letter-spacing: .1em; }
 .v3-event-card p { margin: 6px 0 0; font-size: 9px; line-height: 1.65; color: #4b4b49; }
 .v3-event-rem { margin-top: 6px; font-family: var(--font-tech, monospace); font-size: 6.5px; letter-spacing: .06em; color: #8b8b87; }
 .v3-event-empty { border: 1px solid rgba(20,20,20,.16); background: #f7f7f5; padding: 14px 12px; display: flex; flex-direction: column; gap: 6px; }
@@ -201,7 +201,7 @@ body.tri-v3-body #app { background: #f4f4f2; }
 .v3-drawer { position: absolute; right: 0; top: 0; bottom: 0; width: 460px; z-index: 21; background: #f4f4f2; border-left: 1px solid #141414; box-shadow: -10px 0 40px rgba(0,0,0,.10); display: flex; flex-direction: column; pointer-events: auto; }
 .v3-drawer-head { display: flex; align-items: center; gap: 12px; padding: 22px 24px 18px; border-bottom: 1px solid #141414; }
 .v3-drawer-kicker { font-family: var(--font-tech, monospace); font-size: 7.5px; letter-spacing: .24em; text-transform: uppercase; color: #8b8b87; }
-.v3-drawer-title { margin: 0; font-family: var(--font-serif, "Songti SC", serif); font-size: 24px; font-weight: 700; letter-spacing: .12em; }
+.v3-drawer-title { margin: 0; font-family: var(--font-sans, "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif); font-size: 24px; font-weight: 700; letter-spacing: .12em; }
 .v3-drawer-close { margin-left: auto; width: 34px; height: 34px; border: 1px solid #141414; background: transparent; color: #141414; font-size: 20px; line-height: 1; cursor: pointer; }
 .v3-drawer-close:hover { background: #141414; color: #f4f4f2; }
 .v3-drawer-body { padding: 20px 24px 32px; overflow-y: auto; }
@@ -261,7 +261,7 @@ body.tri-v3-body #app { background: #f4f4f2; }
 .tri-game.is-v3 .tri-modal-title::before,
 .tri-game.is-v3 .tri-modal-title::after { display: none !important; background: none !important; }
 .tri-game.is-v3 .tri-modal-title-text h2 {
-  font-family: var(--font-serif, "Songti SC", "SimSun", serif) !important;
+  font-family: var(--font-sans, "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif) !important;
   letter-spacing: .14em;
   color: #f4f4f2 !important;
 }
@@ -283,7 +283,7 @@ body.tri-v3-body #app { background: #f4f4f2; }
 }
 .v3-full-titlewrap { display: flex; flex-direction: column; gap: 6px; }
 .v3-full-kicker { font-family: var(--font-tech, monospace); font-size: 8px; letter-spacing: .26em; color: #8b8b87; text-transform: uppercase; }
-.v3-full-title { margin: 0; font-family: var(--font-serif, "Songti SC", serif); font-size: 30px; font-weight: 700; letter-spacing: .16em; color: #141414; }
+.v3-full-title { margin: 0; font-family: var(--font-sans, "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif); font-size: 30px; font-weight: 700; letter-spacing: .16em; color: #141414; }
 .v3-full-counts { margin-left: auto; font-family: var(--font-tech, monospace); font-size: 8px; letter-spacing: .14em; color: #8b8b87; text-transform: uppercase; }
 .v3-full-close {
   flex: none; height: 40px; padding: 0 16px; border: 1px solid #141414; background: transparent;
@@ -330,7 +330,7 @@ body.tri-v3-body #app { background: #f4f4f2; }
 }
 .v3-event-window-head { flex: none; height: 68px; display: flex; align-items: center; gap: 18px; padding: 0 28px; background: #141414; color: #f4f4f2; }
 .v3-event-window-kicker { font-family: var(--font-tech, monospace); font-size: 8px; letter-spacing: .22em; text-transform: uppercase; color: rgba(244,244,242,.55); }
-.v3-event-window-title { margin: 0; font-family: var(--font-serif, "Songti SC", serif); font-size: 28px; font-weight: 700; letter-spacing: .12em; }
+.v3-event-window-title { margin: 0; font-family: var(--font-sans, "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif); font-size: 28px; font-weight: 700; letter-spacing: .12em; }
 .v3-event-window-close { margin-left: auto; width: 36px; height: 36px; border: 1px solid rgba(244,244,242,.4); background: transparent; color: #f4f4f2; font-size: 20px; line-height: 1; cursor: pointer; }
 .v3-event-window-close:hover { background: #f4f4f2; color: #141414; }
 .v3-event-window-body { flex: 1; overflow-y: auto; padding: 22px 40px 30px; scrollbar-width: thin; scrollbar-color: rgba(20,20,20,.4) transparent; }
@@ -338,10 +338,10 @@ body.tri-v3-body #app { background: #f4f4f2; }
 .v3-event-window-art { margin-top: 16px; height: 176px; overflow: hidden; border: 1px solid #141414; background: #e9e9e7; }
 .v3-event-window-art img { width: 100%; height: 100%; object-fit: cover; display: block; filter: grayscale(1) contrast(1.02); }
 .v3-event-window-art.is-missing { display: none; }
-.v3-event-window-lead { margin: 18px 0 0; font-family: var(--font-serif, "Songti SC", serif); font-size: 17px; line-height: 1.8; letter-spacing: .04em; color: #141414; }
+.v3-event-window-lead { margin: 18px 0 0; font-family: var(--font-sans, "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif); font-size: 17px; line-height: 1.8; letter-spacing: .04em; color: #141414; }
 .v3-event-window-text { margin-top: 12px; }
 .v3-event-window-text p { margin: 0 0 10px; font-size: 12px; line-height: 1.95; color: #4b4b49; }
-.v3-event-window-flavor { margin: 16px 0 0; padding: 10px 16px; border-left: 3px solid #141414; font-family: var(--font-serif, "Songti SC", serif); font-size: 12px; line-height: 1.9; color: #6b6b69; }
+.v3-event-window-flavor { margin: 16px 0 0; padding: 10px 16px; border-left: 3px solid #141414; font-family: var(--font-sans, "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif); font-size: 12px; line-height: 1.9; color: #6b6b69; }
 .v3-event-window-choicehead { display: flex; align-items: baseline; gap: 12px; margin-top: 24px; padding-top: 14px; border-top: 1px solid #141414; }
 .v3-event-window-choicehead span { font-family: var(--font-tech, monospace); font-size: 8px; letter-spacing: .22em; text-transform: uppercase; color: #141414; }
 .v3-event-window-choicehead em { font-style: normal; font-size: 9px; color: #8b8b87; letter-spacing: .08em; }
@@ -569,7 +569,7 @@ body.tri-v3-body #app { background: #f4f4f2; }
 .v3-data-head { flex: none; height: 78px; display: flex; align-items: center; gap: 18px; padding: 0 30px; background: #141414; color: #f4f4f2; }
 .v3-data-headtext { display: flex; flex-direction: column; gap: 3px; }
 .v3-data-kicker { font-family: var(--font-tech, monospace); font-size: 8px; letter-spacing: .24em; text-transform: uppercase; color: rgba(244,244,242,.55); }
-.v3-data-title { margin: 0; font-family: var(--font-serif, "Songti SC", serif); font-size: 27px; font-weight: 700; letter-spacing: .14em; }
+.v3-data-title { margin: 0; font-family: var(--font-sans, "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif); font-size: 27px; font-weight: 700; letter-spacing: .14em; }
 .v3-data-close { margin-left: auto; width: 38px; height: 38px; border: 1px solid rgba(244,244,242,.42); background: transparent; color: #f4f4f2; font-size: 22px; line-height: 1; cursor: pointer; }
 .v3-data-close:hover { background: #f4f4f2; color: #141414; }
 .v3-data-tabs { flex: none; display: flex; gap: 0; border-bottom: 1px solid #141414; padding: 0 30px; }
@@ -882,11 +882,28 @@ body.tri-v3-body #app { background: #f4f4f2; }
 
 /* v4: subpage internal content transitions (tabs / filters rebuild nodes) */
 @keyframes v3-tab-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.tri-game.is-v3 .tri-modal-content :is(section, article, .tri-build-card, .tri-tech-node, .tri-choice-card, .tri-save-slot, .tri-v6-node, .tri-obs-step, .tri-pol-faction, .tri-log-row) {
+.tri-game.is-v3 .tri-modal-content :is(section, article, .tri-build-card, .tri-choice-card, .tri-save-slot, .tri-obs-step, .tri-pol-faction, .tri-log-row) {
   animation: v3-tab-in .22s ease both !important;
 }
 @media (prefers-reduced-motion: reduce) {
-  .tri-game.is-v3 .tri-modal-content :is(section, article, .tri-build-card, .tri-tech-node, .tri-choice-card, .tri-save-slot, .tri-v6-node, .tri-obs-step, .tri-pol-faction, .tri-log-row) {
+  .tri-game.is-v3 .tri-modal-content :is(section, article, .tri-build-card, .tri-choice-card, .tri-save-slot, .tri-obs-step, .tri-pol-faction, .tri-log-row) {
     animation: none !important;
   }
 }
+
+
+/* v4.1: no system default fonts in overlays; tech tree back to original scale */
+.tri-game.is-v3 .tri-modal,
+.v3-event-modal,
+.v3-data-modal,
+.v3-fullpage,
+.v3-drawer { font-family: var(--font-sans, "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif); }
+.v3-event-window, .v3-data-window, .v3-fullpage, .v3-drawer, .tri-game.is-v3 .tri-modal { color: #141414; }
+.tri-game.is-v3 .tri-modal-research .tri-modal-content { zoom: 1 !important; }
+.tri-game.is-v3 .tri-modal-research [class*="tri-v6-"] { font-family: var(--font-sans, "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif) !important; }
+.tri-game.is-v3 .tri-modal-research .tri-v6-node text,
+.tri-game.is-v3 .tri-modal-research svg text { font-family: var(--font-sans, "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif) !important; }
+
+
+/* v4.1: keep event-result actions visible (restore original scale for that modal) */
+.tri-game.is-v3 .tri-modal-eventResult .tri-modal-content { zoom: 1 !important; }

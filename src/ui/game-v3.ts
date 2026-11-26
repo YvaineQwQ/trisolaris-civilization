@@ -23,7 +23,7 @@ const CY = 452;
 const RING_IN = 332;
 const RING_OUT = 422;
 const ARC_R = 330;
-const DATUM_R = 396;
+const DATUM_R = 366;
 const LOAD_BLOCKS = 100;
 const NS = "http://www.w3.org/2000/svg";
 const REDUCED =
@@ -160,7 +160,7 @@ export function createGameV3(shell: GameShell): GameV3Handle {
     });
     box.dataset.datum = item.key;
     box.style.left = pos.x + "px";
-    box.style.top = pos.y + "px";
+    box.style.top = pos.y + 4 + "px";
     const value = el("div", { cls: "v3-datum-value", text: "—" });
     const label = el("div", { cls: "v3-datum-label", text: item.en });
     const sub = el("div", { cls: "v3-datum-sub", text: "" });
@@ -432,8 +432,19 @@ export function createGameV3(shell: GameShell): GameV3Handle {
   function togglePauseByDial(): void {
     const api = shell.api();
     if (!api || loading) return;
-    const paused = shell.view()?.meta.paused ?? false;
+    const view = shell.view();
+    const paused = view?.meta.paused ?? false;
     if (paused) {
+      const activeEvent = view?.events?.active ?? null;
+      if (activeEvent) {
+        openEventModal(activeEvent);
+        shell.notify("有未处理的待决事件，处理完后模拟会自动继续", "warn");
+        return;
+      }
+      if (view?.events?.outcomePending) {
+        shell.notify("事件正在结算，请稍候再继续", "warn");
+        return;
+      }
       startLoading({
         mode: "resume",
         label: "正在恢复模拟数据：",
@@ -448,8 +459,8 @@ export function createGameV3(shell: GameShell): GameV3Handle {
     }
     startLoading({
       mode: "pause",
-      label: "正在读取模拟数据：",
-      target: "TARGET · 暂停模拟 / PAUSE",
+      label: "正在中止模拟：",
+      target: "TARGET · 中止模拟 / PAUSE",
       duration: 1150,
       rotate: 360,
       done: () => {
@@ -462,6 +473,7 @@ export function createGameV3(shell: GameShell): GameV3Handle {
     const key = (event as KeyboardEvent).key;
     if (key === "Enter" || key === " ") {
       event.preventDefault();
+      event.stopPropagation();
       togglePauseByDial();
     }
   });
