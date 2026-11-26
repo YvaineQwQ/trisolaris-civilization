@@ -59,14 +59,45 @@ export function createModals(shell: GameShell): ModalsHandle {
   layer.append(backdrop, dialog);
 
   let current: { kind: ModalKind; instance: ModalInstance } | null = null;
+  let closing = false;
+  let closeTimer: number | null = null;
   const offBackdrop = on(backdrop, "click", () => close());
 
+  function teardown(): void {
+    const instance = current?.instance ?? null;
+    current = null;
+    closing = false;
+    shell.state.modal = null;
+    layer.classList.add("tri-hidden");
+    layer.classList.remove("is-closing", "is-entering");
+    if (instance) {
+      try {
+        instance.onClose?.();
+      } catch (error) {
+        console.warn("[trisolaris] modal onClose failed", error);
+      }
+      try {
+        instance.destroy();
+      } catch (error) {
+        console.warn("[trisolaris] modal destroy failed", error);
+      }
+    }
+    clear(dialog);
+    /* 关闭任何模态后立即刷新一次视图，避免 onClose 已修改状态但 UI 仍显示旧画面。 */
+    shell.requestRefresh();
+  }
+
   function open(kind: ModalKind): void {
+    if (closing) return;
     if (current && current.kind === kind) {
       close();
       return;
     }
-    close();
+    if (closeTimer) {
+      window.clearTimeout(closeTimer);
+      closeTimer = null;
+    }
+    if (current) teardown();
     shell.state.modal = kind;
     const meta = TITLES[kind];
     clear(dialog);
@@ -104,6 +135,10 @@ export function createModals(shell: GameShell): ModalsHandle {
     foot.appendChild(el("span", { text: "Esc 关闭 · 所有操作直接作用于模拟状态" }));
     dialog.append(head, body, foot);
     layer.classList.remove("tri-hidden");
+    layer.classList.remove("is-closing", "is-entering");
+    void layer.offsetWidth;
+    layer.classList.add("is-entering");
+    window.setTimeout(() => layer.classList.remove("is-entering"), 360);
     current = { kind, instance };
     const focusTarget = dialog.querySelector<HTMLButtonElement>("button:not([disabled])");
     focusTarget?.focus();
@@ -112,26 +147,17 @@ export function createModals(shell: GameShell): ModalsHandle {
   function close(): void {
     if (!current) {
       shell.state.modal = null;
-      layer.classList.add("tri-hidden");
       return;
     }
-    const instance = current.instance;
-    current = null;
+    if (closing) return;
+    closing = true;
     shell.state.modal = null;
-    layer.classList.add("tri-hidden");
-    try {
-      instance.onClose?.();
-    } catch (error) {
-      console.warn("[trisolaris] modal onClose failed", error);
-    }
-    try {
-      instance.destroy();
-    } catch (error) {
-      console.warn("[trisolaris] modal destroy failed", error);
-    }
-    clear(dialog);
-    /* 关闭任何模态后立即刷新一次视图，避免 onClose 已修改状态但 UI 仍显示旧画面。 */
-    shell.requestRefresh();
+    layer.classList.remove("is-entering");
+    layer.classList.add("is-closing");
+    closeTimer = window.setTimeout(() => {
+      closeTimer = null;
+      teardown();
+    }, 190);
   }
 
   return {
@@ -149,7 +175,11 @@ export function createModals(shell: GameShell): ModalsHandle {
     },
     destroy() {
       offBackdrop();
-      close();
+      if (closeTimer) {
+        window.clearTimeout(closeTimer);
+        closeTimer = null;
+      }
+      teardown();
       layer.remove();
     },
   };

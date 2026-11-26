@@ -433,6 +433,7 @@ class StartupController implements StartupHandle {
   private wireAssets(): void {
     const emblemSrc = this.assetBase + "council-emblem-v7.png";
     const markSrc = this.assetBase + "council-emblem-v7-mark.png";
+    const markInkSrc = this.assetBase + "council-emblem-v7-mark-ink.png";
     const reticleSrc = this.assetBase + "reticle-ring.svg";
     const emblemImg = this.root.querySelector<HTMLImageElement>(".su-emblem");
     const reticleImg = this.root.querySelector<HTMLImageElement>(".su-reticle-asset");
@@ -486,7 +487,7 @@ class StartupController implements StartupHandle {
       markImgs.forEach((img) => {
         img.addEventListener("load", () => settleOne(true), { once: true });
         img.addEventListener("error", () => settleOne(false), { once: true });
-        img.src = markSrc;
+        img.src = img.classList.contains("su-mark-paper") ? markInkSrc : markSrc;
         if (img.complete) settleOne(img.naturalWidth > 0);
       });
     }

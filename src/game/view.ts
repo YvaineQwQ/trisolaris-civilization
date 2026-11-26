@@ -448,7 +448,7 @@ function observatoryView(state: GameState): ObservatoryView {
       science: next.upgradeScience,
     } as Partial<Record<ResourceId, number>>;
     const check = checkUpgradeSafe(state, next.level);
-    nextView = state.observation.level <= 0 ? null : {
+    nextView = {
       level: next.level,
       name: next.name,
       description: next.description,

@@ -149,9 +149,9 @@ export function createNewGameScreen(ctx: UiContext): ScreenHandle {
   const stageLegend = el("div", { cls: "tri-preview-legend" });
   append(
     stageLegend,
-    legendItem("#3fd0ff", "恒星轨迹"),
-    legendItem("#ffc857", "行星"),
-    legendItem("#4ef2b0", "可居住带"),
+    legendItem("#ffffff", "恒星轨迹"),
+    legendItem("#b8b8b3", "行星"),
+    legendItem("#6f6f6b", "可居住带"),
   );
   stage.appendChild(stageLegend);
 
