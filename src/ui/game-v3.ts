@@ -452,7 +452,12 @@ export function createGameV3(shell: GameShell): GameV3Handle {
         duration: 550,
         rotate: 90,
         done: () => {
-          if (shell.view()?.meta.paused) shell.api()?.actions.togglePause();
+          const current = shell.view();
+          if (!current) return;
+          /* Speed 0 is the "paused" speed preset: togglePause() alone would leave
+             the clock at 0× and the game would look stuck. Restore 1× instead. */
+          if (current.meta.speedIndex === 0) shell.api()?.actions.setSpeedIndex(2);
+          else if (current.meta.paused) shell.api()?.actions.togglePause();
         },
       });
       return;

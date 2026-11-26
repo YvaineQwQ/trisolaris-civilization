@@ -731,12 +731,18 @@ export function createGameScreen(ctx: UiContext): ScreenHandle {
       return true;
     }
     const api = safeApi();
+    const resumeOrPause = (): void => {
+      if (!api) return;
+      const current = api.view();
+      if (current.meta.speedIndex === 0) api.actions.setSpeedIndex(2);
+      else api.actions.togglePause();
+    };
     switch (ev.key) {
       case " ":
-        api?.actions.togglePause();
+        resumeOrPause();
         return true;
       case "Escape":
-        api?.actions.togglePause();
+        resumeOrPause();
         return true;
       case "1":
         shell.setLeftTab("overview");
