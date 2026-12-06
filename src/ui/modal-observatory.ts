@@ -1,8 +1,16 @@
 /** Observatory modal: level ladder, capabilities and upgrade requirements. */
 import { OBSERVATORY_LEVELS } from "../core/constants";
-import type { ObservationTaskView, ObservatoryView, ViewModel } from "../game/viewTypes";
+import type {
+  ObservationTaskView,
+  ObservatoryView,
+  SceneRenderer,
+  SceneRenderer3D,
+  ViewModel,
+} from "../game/viewTypes";
 import type { GameShell, ModalInstance } from "./types";
-import { append, clear, delegate, el, setText } from "./dom";
+import { append, clear, delegate, el, on, setText } from "./dom";
+import { createRenderer } from "../render/index";
+import { eraMultipliers } from "../environment/era";
 import { icon } from "./icons";
 import { meterBar } from "./charts";
 import { int, num, pct, years } from "./format";
@@ -20,6 +28,206 @@ export function buildObservatoryModal(shell: GameShell, _close: () => void): Mod
   append(artBox, artShade, observatoryArtLabel);
   root.appendChild(artBox);
   setArtBackground(artBox, ART.observatory(0));
+
+  /* ---------------- 星图：游戏内的 2D / 3D 实时观测 ---------------- */
+  /* tri-star-section 是灰度的豁免边界：其余版块保持 v3 黑白档案，星图保留恒星本色。 */
+  const starSection = section("星图", { cls: "tri-star-section", icon: "orbit", hint: "已观测数据 · 可交互" });
+  const starBar = el("div", { cls: "tri-obs-starmap-bar", attrs: { role: "group", "aria-label": "星图视图" } });
+  const mode2dBtn = el("button", {
+    cls: "tri-obs-starmap-mode is-on",
+    text: "2D · 黄道投影",
+    attrs: { type: "button", "data-starmode": "2d", "aria-pressed": "true" },
+  });
+  const mode3dBtn = el("button", {
+    cls: "tri-obs-starmap-mode",
+    text: "3D · 空间结构",
+    attrs: { type: "button", "data-starmode": "3d", "aria-pressed": "false" },
+  });
+  const zoomOutBtn = el("button", { cls: "tri-obs-starmap-tool", text: "缩小", attrs: { type: "button" } });
+  const zoomInBtn = el("button", { cls: "tri-obs-starmap-tool", text: "放大", attrs: { type: "button" } });
+  const resetBtn = el("button", { cls: "tri-obs-starmap-tool", text: "复位", attrs: { type: "button" } });
+  const fullBtn = el("button", { cls: "tri-obs-starmap-tool", text: "全屏", attrs: { type: "button", "aria-pressed": "false" } });
+  append(starBar, mode2dBtn, mode3dBtn, zoomOutBtn, zoomInBtn, resetBtn, fullBtn);
+  const starStage = el("div", { cls: "tri-obs-starmap" });
+  const starCanvas = el("canvas", {
+    cls: "tri-obs-starmap-canvas",
+    attrs: { "aria-label": "2D 星系观测图：单击天体聚焦近景，可拖动平移、滚轮缩放" },
+  }) as HTMLCanvasElement;
+  const star3dHost = el("div", { cls: "tri-obs-starmap-3d tri-hidden" });
+  append(starStage, starCanvas, star3dHost);
+  const starNote = el("p", {
+    cls: "tri-hint tri-obs-starmap-note",
+    text: "单击天体放大到近景 · 拖动平移 · 滚轮缩放。星图只呈现已观测的数据；乱纪元中噪声更大。",
+  });
+  const starNoise = el("p", { cls: "tri-hint tri-obs-noise", text: "" });
+  append(starSection.body, starBar, starNoise, starStage, starNote);
+  root.appendChild(starSection.el);
+
+  let starMode: "2d" | "3d" = "2d";
+  let renderer2d: SceneRenderer | null = null;
+  let renderer3d: SceneRenderer3D | null = null;
+  let starRaf = 0;
+  let starLastAt = 0;
+  let starLoad3d: Promise<void> | null = null;
+  let starDisposed = false;
+
+  function ensure2d(): SceneRenderer {
+    if (!renderer2d) {
+      renderer2d = createRenderer({
+        canvas: starCanvas,
+        seed: shell.view()?.meta.seed ?? "trisolaris",
+        /* 单击天体：写回游戏选中并直接推近到近景（空白处点击 = 取消并复位）。 */
+        onPick: (id) => {
+          shell.api()?.actions.select(id);
+          renderer2d?.focusSelection(id);
+        },
+      });
+      renderer2d.resize();
+      /* 构建时弹窗还没挂进 DOM，clientWidth 为 0；挂载后下一帧再量一次，
+         避免画布以 300×150 的后备尺寸被 CSS 拉伸。 */
+      window.requestAnimationFrame(() => {
+        if (!starDisposed) renderer2d?.resize();
+      });
+    }
+    return renderer2d;
+  }
+
+  function starTick(now: number): void {
+    if (starDisposed) return;
+    const dt = starLastAt > 0 ? Math.min(0.1, (now - starLastAt) / 1000) : 0.016;
+    starLastAt = now;
+    const api = shell.api();
+    if (api) {
+      try {
+        if (starMode === "2d") ensure2d().frame(api.scene(), dt);
+        else renderer3d?.frame(api.scene3d(), dt);
+      } catch (error) {
+        console.warn("[trisolaris] 星图绘制失败", error);
+      }
+    }
+    starRaf = window.requestAnimationFrame(starTick);
+  }
+
+  function load3d(): void {
+    if (renderer3d || starLoad3d) return;
+    setText(starNote, "正在加载 3D 星图…");
+    starLoad3d = import("../render3d/index")
+      .then((module) => {
+        if (starDisposed) return;
+        renderer3d = module.createRenderer3D({
+          container: star3dHost,
+          seed: shell.view()?.meta.seed ?? "trisolaris",
+          /* 3D 渲染器点击天体时自带 0.85s 近景补间，这里只负责同步游戏选中。 */
+          onPick: (id) => shell.api()?.actions.select(id),
+        });
+        renderer3d.resize();
+        setText(starNote, "3D 星图：单击天体进入近景 · 拖动旋转 · 滚轮缩放 · Esc/复位返回全景。");
+
+        /* 3D 稳定性：上下文丢失 / 画布为空时自动回退 2D，避免黑屏。 */
+        const canvas3d = star3dHost.querySelector("canvas") as HTMLCanvasElement | null;
+        canvas3d?.addEventListener("webglcontextlost", (ev) => {
+          ev.preventDefault();
+          console.warn("[trisolaris] 3D 星图 WebGL 上下文丢失，回退 2D");
+          setStarMode("2d");
+          setText(starNote, "3D 星图上下文丢失，已回退到 2D 投影。");
+        });
+        window.setTimeout(() => {
+          if (starDisposed || starMode !== "3d") return;
+          const c = star3dHost.querySelector("canvas") as HTMLCanvasElement | null;
+          const hasGl = c ? Boolean(c.getContext("webgl2") || c.getContext("webgl")) : false;
+          if (!c || c.width === 0 || c.height === 0 || !hasGl) {
+            console.warn("[trisolaris] 3D 星图画布不可用，回退 2D");
+            setStarMode("2d");
+            setText(starNote, "3D 星图不可用（WebGL 初始化失败或画布为空），已回退到 2D 投影。");
+          }
+        }, 2000);
+      })
+      .catch((error) => {
+        console.warn("[trisolaris] 3D 星图加载失败", error);
+        starLoad3d = null;
+        setStarMode("2d");
+        setText(starNote, "3D 星图不可用（WebGL 初始化失败），已回退到 2D 投影。");
+      });
+  }
+
+  function setStarMode(mode: "2d" | "3d"): void {
+    starMode = mode;
+    const is3d = mode === "3d";
+    starCanvas.classList.toggle("tri-hidden", is3d);
+    star3dHost.classList.toggle("tri-hidden", !is3d);
+    mode2dBtn.classList.toggle("is-on", !is3d);
+    mode3dBtn.classList.toggle("is-on", is3d);
+    mode2dBtn.setAttribute("aria-pressed", String(!is3d));
+    mode3dBtn.setAttribute("aria-pressed", String(is3d));
+    if (is3d) {
+      load3d();
+      window.requestAnimationFrame(() => renderer3d?.resize());
+    } else {
+      ensure2d();
+      window.requestAnimationFrame(() => renderer2d?.resize());
+    }
+    if (!starRaf) {
+      starLastAt = 0;
+      starRaf = window.requestAnimationFrame(starTick);
+    }
+  }
+
+  on(mode2dBtn, "click", () => setStarMode("2d"));
+  on(mode3dBtn, "click", () => setStarMode("3d"));
+
+  /* 全屏：优先用 Fullscreen API，不支持时退化为铺满视口的 CSS 模式。 */
+  const stageEl = starStage as HTMLElement & { requestFullscreen?: () => Promise<void> };
+  const syncFullscreenUi = (): void => {
+    const on = document.fullscreenElement === starStage || starStage.classList.contains("is-fullscreen");
+    fullBtn.classList.toggle("is-on", on);
+    fullBtn.setAttribute("aria-pressed", on ? "true" : "false");
+    setText(fullBtn, on ? "退出全屏" : "全屏");
+    window.requestAnimationFrame(() => {
+      renderer2d?.resize();
+      renderer3d?.resize();
+    });
+  };
+  on(fullBtn, "click", () => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+      return;
+    }
+    if (starStage.classList.contains("is-fullscreen")) {
+      starStage.classList.remove("is-fullscreen");
+      syncFullscreenUi();
+      return;
+    }
+    if (typeof stageEl.requestFullscreen === "function") {
+      void stageEl.requestFullscreen().catch(() => {
+        starStage.classList.add("is-fullscreen");
+        syncFullscreenUi();
+      });
+    } else {
+      starStage.classList.add("is-fullscreen");
+      syncFullscreenUi();
+    }
+  });
+  document.addEventListener("fullscreenchange", syncFullscreenUi);
+  on(document, "keydown", (event) => {
+    const key = (event as KeyboardEvent).key;
+    if (key === "Escape" && starStage.classList.contains("is-fullscreen")) {
+      starStage.classList.remove("is-fullscreen");
+      syncFullscreenUi();
+    }
+  });
+  on(zoomInBtn, "click", () => {
+    if (starMode !== "2d") return;
+    ensure2d().zoomBy(1.25);
+  });
+  on(zoomOutBtn, "click", () => {
+    if (starMode !== "2d") return;
+    ensure2d().zoomBy(0.8);
+  });
+  on(resetBtn, "click", () => {
+    if (starMode === "3d") renderer3d?.resetView();
+    else ensure2d().resetView();
+  });
+  starRaf = window.requestAnimationFrame(starTick);
 
   const ladderSection = section("观测站等级", { icon: "telescope", hint: "同心刻度 · 由内向外" });
   const ladderWrap = el("div", { cls: "tri-obs-ladder-wrap" });
@@ -95,6 +303,68 @@ export function buildObservatoryModal(shell: GameShell, _close: () => void): Mod
   const taskActions = el("div", { cls: "tri-obs-modal-actions" });
   append(taskActions, cancelBtn, gotoBtn);
   append(taskSection.body, taskBox, taskEmpty, taskActions);
+
+  /* 可选观测任务列表：直接在这里发起，不必再回右侧「观测」页。 */
+  const optionList = el("div", { cls: "tri-obs-modal-options" });
+  taskSection.body.appendChild(optionList);
+  let optionSignature = "";
+  function renderTaskOptions(view: ViewModel): void {
+    const options = view.observation.taskOptions ?? [];
+    const active = Boolean(view.observation.activeTask);
+    const signature = options
+      .map((o) => [o.kind, o.enabled ? 1 : 0, o.reason ?? "", o.costLabel ?? "", active ? 1 : 0].join("|"))
+      .join("~");
+    if (signature === optionSignature) return;
+    optionSignature = signature;
+    clear(optionList);
+    for (const option of options) {
+      const row = el("div", { cls: "tri-obs-modal-option", attrs: { "data-kind": option.kind } });
+      const head = el("div", { cls: "tri-obs-modal-option-head" });
+      head.appendChild(el("b", { text: option.label }));
+      head.appendChild(el("span", {
+        cls: "tri-obs-modal-option-meta",
+        text: (option.costLabel ?? ("能耗 " + option.energyCost)) + " · " + option.turnsRequired + " 回合",
+      }));
+      row.appendChild(head);
+      row.appendChild(el("p", { cls: "tri-hint", text: option.description }));
+      let select: HTMLSelectElement | null = null;
+      if (option.targetMode === "star") {
+        const wrap = el("label", { cls: "tri-obs-modal-option-target" });
+        wrap.appendChild(el("span", { text: "目标恒星" }));
+        select = el("select", { cls: "tri-select" }) as HTMLSelectElement;
+        const stars = view.observation.stars.length > 0
+          ? view.observation.stars.map((star) => ({ id: star.id, name: star.name }))
+          : [{ id: "A" as const, name: "赤曜" }, { id: "B" as const, name: "青曜" }, { id: "C" as const, name: "幽曜" }];
+        for (const star of stars) {
+          select.appendChild(el("option", { text: star.name + " (" + star.id + ")", attrs: { value: star.id } }));
+        }
+        wrap.appendChild(select);
+        row.appendChild(wrap);
+      }
+      const startBtn = el("button", {
+        cls: "tri-btn tri-btn-primary tri-btn-sm",
+        attrs: { type: "button" },
+        text: active ? "已有任务进行中" : "开始观测",
+      });
+      startBtn.disabled = !option.enabled || active;
+      startBtn.title = option.enabled ? "发起 " + option.label : option.reason ?? "条件不足";
+      on(startBtn, "click", () => {
+        const api = shell.api();
+        if (!api) return;
+        const target = option.targetMode === "star"
+          ? (select?.value ?? "A")
+          : option.targetMode === "planet" ? "planet" : "all";
+        api.actions.startObservation(option.kind, target as never);
+        shell.requestRefresh();
+      });
+      const foot = el("div", { cls: "tri-obs-modal-actions" });
+      foot.appendChild(startBtn);
+      if (!option.enabled && option.reason) foot.appendChild(el("span", { cls: "tri-hint", text: option.reason }));
+      row.appendChild(foot);
+      optionList.appendChild(row);
+    }
+  }
+
   root.appendChild(taskSection.el);
 
   const modelSection = section("科学产出", { icon: "book" });
@@ -125,6 +395,13 @@ export function buildObservatoryModal(shell: GameShell, _close: () => void): Mod
 
   function update(next: ViewModel): void {
     view = next;
+    /* 把游戏层实际使用的观测噪声倍率展示出来，玩家能判断现在该不该观测。 */
+    const eraFx = eraMultipliers(next.environment.tempC);
+    setText(
+      starNoise,
+      (eraFx.kind === "chaotic" ? "乱纪元" : "恒纪元") + " · 观测噪声 ×" + eraFx.observationNoise.toFixed(2)
+        + "（越低越清晰）",
+    );
     const observatory = next.observatory;
     setArtBackground(artBox, ART.observatory(observatory.level));
     setText(observatoryArtLabel, "观测站 " + observatory.name + " · Lv." + observatory.level);
@@ -201,6 +478,7 @@ export function buildObservatoryModal(shell: GameShell, _close: () => void): Mod
     }
 
     updateTask(next.observation.activeTask);
+    renderTaskOptions(next);
     const observation = next.observation;
     setText(modelState.valueNode, observation.hasModel ? "可用 · 精度 " + pct(observation.modelAccuracy ?? 0, 0) : "尚无轨道模型");
     setText(modelHorizon.valueNode, observation.modelHorizon == null ? "—" : years(observation.modelHorizon, 1));
@@ -242,7 +520,23 @@ export function buildObservatoryModal(shell: GameShell, _close: () => void): Mod
     el: root,
     update,
     destroy() {
-      /* listeners live on the subtree */
+      starDisposed = true;
+      if (starRaf) {
+        window.cancelAnimationFrame(starRaf);
+        starRaf = 0;
+      }
+      try {
+        renderer2d?.destroy();
+      } catch (error) {
+        console.warn("[trisolaris] 2D 星图释放失败", error);
+      }
+      try {
+        renderer3d?.destroy();
+      } catch (error) {
+        console.warn("[trisolaris] 3D 星图释放失败", error);
+      }
+      renderer2d = null;
+      renderer3d = null;
     },
   };
 }

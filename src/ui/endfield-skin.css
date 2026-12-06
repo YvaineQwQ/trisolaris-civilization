@@ -1,0 +1,677 @@
+/* ==================================================================
+   终末地皮肤（endfield-skin）—— 只改颜色与纹理，不动布局与逻辑
+   方案见 docs/ENDFIELD_SKIN_PLAN.md；本文件必须在所有样式之后加载。
+   ================================================================== */
+
+:root {
+  /* 纸白层 */
+  --paper: #f4f4f2;
+  --paper-2: #ffffff;
+  --paper-3: #ededed;
+  --ink: #161616;
+  --ink-2: #2b2b2b;
+  --muted: #5c5c5c;
+  --faint: #8a8a8a;
+  --line: #d9d9d6;
+  --grey: #e4e4e0;
+  --grey-2: #ededed;
+  --signal: #fffa00;
+  --signal-deep: #e8e800;
+  --on-signal: #161616;
+  --danger-ink: #b3261e;
+  --warn-ink: #7a5200;
+
+  /* 纹理 */
+  --ef-hatch: repeating-linear-gradient(45deg, rgba(22, 22, 22, .22) 0 1.5px, transparent 1.5px 6.5px);
+  --ef-grid:
+    linear-gradient(rgba(22, 22, 22, .035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(22, 22, 22, .035) 1px, transparent 1px);
+  /* 等高线只用于纸白层（菜单）；暗底是太空，不放等高线 */
+  --ef-contour: url("/textures/contour-a.svg");
+}
+
+/* ---------------- 开机动画（暗色面） ---------------- */
+#tri-startup-root {
+  --su-silver: #ededed;
+  --su-silver-dim: rgba(237, 237, 237, .55);
+  --su-silver-faint: rgba(237, 237, 237, .3);
+  --su-paper: #f4f4f2;
+  --su-paper-2: #ffffff;
+  --su-ink: #161616;
+  --su-ink-2: #2b2b2b;
+  --su-muted: #5c5c5c;
+  --su-faint: #8a8a8a;
+  --su-hair: rgba(22, 22, 22, .16);
+  --su-hair-soft: rgba(22, 22, 22, .08);
+  --su-signal: #fffa00;
+  background-color: #191919;
+}
+
+/* 启动黑幕：取消全屏黄闪，改烟黑（避免大面积铺黄） */
+#tri-boot-veil,
+.tri-boot-veil { background: #191919 !important; }
+
+/* ---------------- 弹窗纸面：淡工程网格 ---------------- */
+.tri-modal,
+.v3-record-window,
+.v3-data-window {
+  background-image: var(--ef-grid);
+  background-size: 80px 80px;
+}
+
+/* ---------------- 空状态 / 禁用：斜线纹 ---------------- */
+.tri-empty,
+.v3-event-empty {
+  background-image: var(--ef-hatch);
+  background-repeat: repeat;
+}
+.tri-btn:disabled { background-image: var(--ef-hatch); }
+
+/* ---------------- 换代终局（暗色面） ---------------- */
+.v3-fall {
+  background-color: #191919;
+}
+.v3-fall-ring circle { stroke: rgba(237, 237, 237, .12); }
+.v3-fall-ring line.minor { stroke: rgba(237, 237, 237, .18); }
+.v3-fall-index { color: rgba(237, 237, 237, .55); }
+.v3-fall-sub { color: rgba(237, 237, 237, .74); }
+.v3-fall-detail { color: rgba(237, 237, 237, .6); }
+.v3-fall-ember { color: rgba(237, 237, 237, .42); }
+.v3-fall-next { border-top-color: rgba(237, 237, 237, .18); }
+.v3-fall-next-meta { color: rgba(237, 237, 237, .62); }
+
+/* 纸白层也给一层等高线：主菜单右下角，压低到只做纸张质感 */
+.tri-menu-v2::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: var(--ef-contour) no-repeat right -140px top -120px / 920px auto;
+  opacity: .5;
+}
+
+/* ---------------- 事件档案：增益 / 减益 / 中性 ---------------- */
+:root {
+  --ok-ink: #1f7a3d;
+  --danger-ink: #b3261e;
+}
+
+/* 效果 chip：加大底色与描边，纸白上也看得清 */
+.tri-eventdoc-impact[data-tone="gain"] {
+  border-color: rgba(31, 122, 61, .55);
+  color: #1f7a3d;
+  background: rgba(31, 122, 61, .12);
+  font-weight: 600;
+}
+.tri-eventdoc-impact[data-tone="loss"] {
+  border-color: rgba(179, 38, 30, .55);
+  color: #b3261e;
+  background: rgba(179, 38, 30, .1);
+  font-weight: 600;
+}
+.tri-eventdoc-impact[data-tone="neutral"] {
+  color: #5c5c5c;
+  border-color: rgba(22, 22, 22, .28);
+  background: rgba(22, 22, 22, .05);
+}
+
+/* 选项整行按净倾向给左色条，编号同色 */
+.tri-eventdoc-choice { position: relative; }
+.tri-eventdoc-choice.is-gain { border-left: 3px solid #1f7a3d; }
+.tri-eventdoc-choice.is-loss { border-left: 3px solid #b3261e; }
+.tri-eventdoc-choice.is-neutral { border-left: 3px solid #a3a39f; }
+.tri-eventdoc-choice.is-gain .tri-eventdoc-choicenum { color: #1f7a3d; }
+.tri-eventdoc-choice.is-loss .tri-eventdoc-choicenum { color: #b3261e; }
+.tri-eventdoc-choice.is-neutral .tri-eventdoc-choicenum { color: #8a8a8a; }
+
+/* 预期结果面板同规则（它用的是 data-tone） */
+.tri-forecast-item[data-tone="gain"] .tri-forecast-range { color: #1f7a3d; }
+.tri-forecast-item[data-tone="loss"] .tri-forecast-range { color: #b3261e; }
+
+/* 效果 chip 再放大一档，纸白上更易辨认 */
+.tri-eventdoc-impact {
+  font-size: 9.5px !important;
+  padding: 2px 7px !important;
+  letter-spacing: .01em;
+}
+
+/* ------------------------------------------------------------------
+   事件语义色最终兜底：跨组件、跨加载顺序都必须生效
+   ------------------------------------------------------------------ */
+html body .v3-choice .v3-eff,
+html body .v3-event-window-choice .v3-eff,
+html body .tri-eventdoc .tri-eventdoc-impact,
+html body .tri-evdraw-band {
+  border: 1px solid rgba(22, 22, 22, .28) !important;
+  background: rgba(22, 22, 22, .04) !important;
+  color: #5c5c5c !important;
+  font-weight: 600 !important;
+}
+html body .v3-choice .v3-eff.is-gain,
+html body .v3-event-window-choice .v3-eff.is-gain,
+html body .tri-eventdoc .tri-eventdoc-impact[data-tone="gain"],
+html body .tri-evdraw-band[data-tone="gain"] {
+  color: #1f7a3d !important;
+  background: rgba(31, 122, 61, .14) !important;
+  border-color: rgba(31, 122, 61, .62) !important;
+}
+html body .v3-choice .v3-eff.is-loss,
+html body .v3-event-window-choice .v3-eff.is-loss,
+html body .tri-eventdoc .tri-eventdoc-impact[data-tone="loss"],
+html body .tri-evdraw-band[data-tone="loss"] {
+  color: #b3261e !important;
+  background: rgba(179, 38, 30, .12) !important;
+  border-color: rgba(179, 38, 30, .6) !important;
+}
+html body .v3-choice .v3-eff.is-neutral,
+html body .v3-event-window-choice .v3-eff.is-neutral,
+html body .tri-eventdoc .tri-eventdoc-impact[data-tone="neutral"],
+html body .tri-evdraw-band[data-tone="neutral"] {
+  color: #5c5c5c !important;
+  background: rgba(22, 22, 22, .05) !important;
+  border-color: rgba(22, 22, 22, .3) !important;
+}
+
+/* ------------------------------------------------------------------
+   语义色加强版：实色底 + 左侧色条 + ▲▼ 记号（灰度下也能分辨）
+   ------------------------------------------------------------------ */
+html body .tri-eventdoc .tri-eventdoc-impact {
+  font-size: 10px !important;
+  padding: 2px 8px !important;
+  border-width: 1px !important;
+}
+html body .tri-eventdoc .tri-eventdoc-impact[data-tone="gain"] {
+  color: #0f5f2c !important;
+  background: rgba(31, 122, 61, .22) !important;
+  border-color: #1f7a3d !important;
+}
+html body .tri-eventdoc .tri-eventdoc-impact[data-tone="gain"]::before { content: "▲ "; font-size: 8px; }
+html body .tri-eventdoc .tri-eventdoc-impact[data-tone="loss"] {
+  color: #8f1d16 !important;
+  background: rgba(179, 38, 30, .18) !important;
+  border-color: #b3261e !important;
+}
+html body .tri-eventdoc .tri-eventdoc-impact[data-tone="loss"]::before { content: "▼ "; font-size: 8px; }
+html body .tri-eventdoc .tri-eventdoc-impact[data-tone="neutral"] {
+  color: #4b4b49 !important;
+  background: rgba(22, 22, 22, .08) !important;
+  border-color: rgba(22, 22, 22, .45) !important;
+}
+
+/* 选项整行底色也带一点倾向 */
+html body .tri-eventdoc .tri-eventdoc-choice.is-gain { background: rgba(31, 122, 61, .05) !important; border-left: 4px solid #1f7a3d !important; }
+html body .tri-eventdoc .tri-eventdoc-choice.is-loss { background: rgba(179, 38, 30, .045) !important; border-left: 4px solid #b3261e !important; }
+html body .tri-eventdoc .tri-eventdoc-choice.is-neutral { border-left: 4px solid #a3a39f !important; }
+
+/* 侧栏卡片：chip 同样加强 */
+html body .v3-choice .v3-eff {
+  font-size: 9.5px !important;
+  padding: 2px 7px !important;
+}
+html body .v3-choice .v3-eff.is-gain {
+  color: #0f5f2c !important;
+  background: rgba(31, 122, 61, .2) !important;
+  border-color: #1f7a3d !important;
+}
+html body .v3-choice .v3-eff.is-loss {
+  color: #8f1d16 !important;
+  background: rgba(179, 38, 30, .16) !important;
+  border-color: #b3261e !important;
+}
+html body .v3-choice .v3-eff.is-gain::before { content: "▲ "; font-size: 7px; }
+html body .v3-choice .v3-eff.is-loss::before { content: "▼ "; font-size: 7px; }
+
+/* ------------------------------------------------------------------
+   事件档案弹窗：解除整块灰度（v3 为了黑白档案给 .tri-modal-content 加了 grayscale）
+   ------------------------------------------------------------------ */
+.tri-game.is-v3 .tri-modal-event .tri-modal-content,
+.tri-game.is-v3 .tri-modal-eventResult .tri-modal-content,
+.tri-game.is-v3 .tri-modal-content:has(.tri-eventdoc) {
+  filter: none !important;
+}
+/* 插图仍保留黑白版画感 */
+.tri-game.is-v3 .tri-modal-event .tri-eventdoc-figure img {
+  filter: grayscale(1) contrast(1.05) !important;
+}
+
+/* ==================================================================
+   文明换代终局：环更大 + 等高线纹理 + 切角大按钮
+   ================================================================== */
+.v3-fall {
+  background-color: #191919;
+}
+/* 等高线纹理：只做氛围，压得很低 */
+.v3-fall::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: url("/textures/contour-light.svg") no-repeat center -40px / 1400px auto;
+  opacity: .22;
+}
+.v3-fall-ring-wrap {
+  width: clamp(420px, 64vmin, 760px) !important;
+  height: clamp(420px, 64vmin, 760px) !important;
+  z-index: 1;
+}
+.v3-fall-inner { z-index: 2; }
+
+/* 进入下一轮：切角块（右下切角 = 可点击），更大 */
+.v3-fall-btn {
+  margin-top: 16px !important;
+  min-width: 300px;
+  height: 58px;
+  padding: 0 34px !important;
+  border: 0 !important;
+  background: var(--ef-yellow, #fffa00) !important;
+  color: #161616 !important;
+  font-size: 15px !important;
+  font-weight: 700;
+  letter-spacing: .26em !important;
+  clip-path: polygon(0 0, 100% 0, 100% 68%, 92% 100%, 0 100%);
+  transition: transform .16s cubic-bezier(.7, 0, .2, 1), background-color .16s ease;
+}
+.v3-fall-btn:hover,
+.v3-fall-btn:focus-visible {
+  background: #fdfd1f !important;
+  transform: translateY(-1px);
+  outline: none;
+}
+.v3-fall-btn:active { transform: translateY(1px); }
+.v3-fall-next { border-top-color: rgba(237, 237, 237, .22) !important; }
+
+/* ==================================================================
+   观测弹窗：任务列表 + 星图全屏 + 3D 兜底高度
+   ================================================================== */
+.tri-obs-modal-options { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.tri-obs-modal-option {
+  padding: 10px 12px;
+  border: 1px solid var(--line, #d9d9d6);
+  background: #ffffff;
+}
+.tri-obs-modal-option-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.tri-obs-modal-option-head b { font-size: 12.5px; letter-spacing: .06em; }
+.tri-obs-modal-option-meta {
+  font-family: var(--font-tech, monospace), "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+  font-size: 8.5px;
+  letter-spacing: .08em;
+  color: #5c5c5c;
+  white-space: nowrap;
+}
+.tri-obs-modal-option-target { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; font-size: 10px; }
+.tri-obs-modal-option .tri-obs-modal-actions { margin-top: 8px; display: flex; align-items: center; gap: 10px; }
+
+/* 星图全屏 */
+.tri-obs-starmap:fullscreen,
+.tri-obs-starmap.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  width: 100vw;
+  height: 100vh;
+  background: #050505;
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+}
+.tri-obs-starmap:fullscreen canvas,
+.tri-obs-starmap:fullscreen .tri-obs-starmap-3d,
+.tri-obs-starmap.is-fullscreen canvas,
+.tri-obs-starmap.is-fullscreen .tri-obs-starmap-3d {
+  width: 100% !important;
+  height: 100% !important;
+  flex: 1 1 auto;
+}
+.tri-obs-starmap-3d { min-height: 300px; }
+.tri-obs-starmap-tool.is-on { background: #161616; color: #f4f4f2; }
+
+/* ==================================================================
+   设计规范对齐：主行动 = 亮黄切角块；筛选/徽章走纸白与墨线
+   ================================================================== */
+html body .tri-btn-primary:not(:disabled) {
+  background: var(--ef-yellow, #fffa00);
+  border-color: #161616;
+  color: #161616;
+  font-weight: 600;
+  clip-path: polygon(0 0, 100% 0, 100% 72%, 94% 100%, 0 100%);
+}
+html body .tri-btn-primary:not(:disabled):hover {
+  background: #fdfd1f;
+}
+html body .tri-btn-danger:not(:disabled) { color: #b3261e; border-color: #b3261e; }
+html body .tri-badge { border-color: #d9d9d6; color: #5c5c5c; background: #ffffff; }
+
+/* theme-print 有全局 `clip-path: none !important`，切角必须用更高特异性 + !important 夺回 */
+.tri-root .v3-fall-btn {
+  clip-path: polygon(0 0, 100% 0, 100% 68%, 92% 100%, 0 100%) !important;
+}
+html body .tri-root .tri-btn-primary:not(:disabled) {
+  clip-path: polygon(0 0, 100% 0, 100% 72%, 94% 100%, 0 100%) !important;
+}
+
+/* 终局按钮：去掉胶囊圆角，改为右下切角块 */
+.tri-root .v3-fall-btn {
+  border-radius: 0 !important;
+  clip-path: polygon(0 0, 100% 0, 100% 62%, 86% 100%, 0 100%) !important;
+}
+
+/* ==================================================================
+   政治界面：部门语义色（黄=行政 / 青=科研 / 橙=工业 / 绿=农业 / 红=国防 / 紫=观测）
+   ================================================================== */
+.tri-politics {
+  --pol-administration: #e8e800;
+  --pol-science: #7de6ff;
+  --pol-industry: #f2a65a;
+  --pol-agriculture: #4ec98a;
+  --pol-defense: #ff8a7a;
+  --pol-observation: #b48cff;
+}
+.tri-politics .tri-pol-dept { border-left: 3px solid #d9d9d6; }
+.tri-politics .tri-pol-dept[data-dept="administration"] { border-left-color: var(--pol-administration); }
+.tri-politics .tri-pol-dept[data-dept="science"] { border-left-color: var(--pol-science); }
+.tri-politics .tri-pol-dept[data-dept="industry"] { border-left-color: var(--pol-industry); }
+.tri-politics .tri-pol-dept[data-dept="agriculture"] { border-left-color: var(--pol-agriculture); }
+.tri-politics .tri-pol-dept[data-dept="defense"] { border-left-color: var(--pol-defense); }
+.tri-politics .tri-pol-dept[data-dept="observation"] { border-left-color: var(--pol-observation); }
+
+.tri-politics .tri-pol-depthead { border-bottom: 1px solid #161616; padding-bottom: 6px; }
+.tri-politics .tri-pol-depticon { width: 8px; height: 8px; background: #161616; }
+.tri-politics .tri-pol-deptshort { color: #5c5c5c; }
+
+.tri-politics .tri-pol-avatar {
+  background: #161616;
+  color: #f4f4f2;
+  border: 1px solid #161616;
+}
+.tri-politics .tri-pol-dept[data-dept="science"] .tri-pol-avatar { background: var(--pol-science); color: #161616; }
+.tri-politics .tri-pol-dept[data-dept="industry"] .tri-pol-avatar { background: var(--pol-industry); color: #161616; }
+.tri-politics .tri-pol-dept[data-dept="agriculture"] .tri-pol-avatar { background: var(--pol-agriculture); color: #161616; }
+.tri-politics .tri-pol-dept[data-dept="defense"] .tri-pol-avatar { background: var(--pol-defense); color: #161616; }
+.tri-politics .tri-pol-dept[data-dept="observation"] .tri-pol-avatar { background: var(--pol-observation); color: #161616; }
+
+.tri-politics .tri-pol-capital { color: #161616; font-weight: 700; }
+.tri-politics .tri-pol-caprow { border-bottom: 1px solid #d9d9d6; }
+.tri-politics .tri-pol-factionbar-seg { background: #161616; }
+.tri-politics .tri-pol-factionchip { border: 1px solid #d9d9d6; background: #ffffff; color: #5c5c5c; }
+.tri-politics .tri-pol-factionchip.is-active,
+.tri-politics .tri-pol-factionchip:hover { border-color: #161616; color: #161616; background: #fffa00; }
+.tri-politics .tri-pol-candidate { border: 1px solid #d9d9d6; background: #ffffff; }
+.tri-politics .tri-pol-candidate:hover { border-color: #161616; background: #fffa00; }
+.tri-politics .tri-pol-eff { color: #5c5c5c; }
+
+/* 政治事件带来的长期 buff 标记 */
+.tri-politics .tri-pol-buff {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1px solid #161616;
+  background: #fffa00;
+  color: #161616;
+  font-size: 9.5px;
+  letter-spacing: .06em;
+}
+
+/* ------------------------------------------------------------------
+   取消 v3 弹窗的整体灰度：只保留插图的黑白版画感
+   （game-v3.css 原本对所有 .tri-modal-content 加了 grayscale(1)，
+     导致政治、科研、设置等界面的语义色全部失效）
+   ------------------------------------------------------------------ */
+.tri-game.is-v3 .tri-modal-content,
+.tri-game.is-v3 .tri-modal-observatory .tri-observatory > * {
+  filter: none !important;
+}
+.tri-game.is-v3 .tri-modal-content img,
+.tri-game.is-v3 .tri-eventdoc-figure img {
+  filter: grayscale(1) contrast(1.04) !important;
+}
+
+/* ==================================================================
+   v1.9.1 事件选项色条中性化 / 头像部门色 / 主界面多元色
+   ================================================================== */
+
+/* 1) 选项左条：不用红绿暗示倾向，统一中性灰；悬停/选中才转黄 */
+html body .v3-choice,
+html body .tri-eventdoc-choice {
+  border-left: 3px solid #d9d9d6 !important;
+}
+html body .v3-choice:hover,
+html body .v3-choice:focus-visible,
+html body .v3-choice.is-selected,
+html body .tri-eventdoc-choice:hover,
+html body .tri-eventdoc-choice:focus-visible {
+  border-left-color: #fffa00 !important;
+}
+/* 属性变化 chip 仍保留绿/红语义 */
+html body .v3-choice .v3-eff.is-gain,
+html body .tri-eventdoc .tri-eventdoc-impact[data-tone="gain"] { color: #0f5f2c !important; }
+html body .v3-choice .v3-eff.is-loss,
+html body .tri-eventdoc .tri-eventdoc-impact[data-tone="loss"] { color: #8f1d16 !important; }
+
+/* 2) 后续事件 / 权重：中性灰，不给得失暗示 */
+html body .tri-eventdoc-impact[data-kind="follow-up"],
+html body .tri-eventdoc-impact[data-kind="followup"],
+html body .tri-eventdoc-impact[data-kind="weight"],
+html body .tri-eventdoc-impact[data-kind="influence"],
+html body .v3-choice .v3-eff.is-neutral {
+  color: #5c5c5c !important;
+  background: rgba(22, 22, 22, .06) !important;
+  border-color: rgba(22, 22, 22, .3) !important;
+}
+
+/* 3) 政治头像：按部门取色；右下角圆圈用派系色 + 白描边区分 */
+.tri-politics .tri-pol-avatar { position: relative; background: #161616; color: #f4f4f2; }
+.tri-politics .tri-pol-avatar[data-dept="administration"] { background: #e8e800; color: #161616; }
+.tri-politics .tri-pol-avatar[data-dept="science"] { background: #7de6ff; color: #161616; }
+.tri-politics .tri-pol-avatar[data-dept="industry"] { background: #f2a65a; color: #161616; }
+.tri-politics .tri-pol-avatar[data-dept="agriculture"] { background: #4ec98a; color: #161616; }
+.tri-politics .tri-pol-avatar[data-dept="defense"] { background: #ff8a7a; color: #161616; }
+.tri-politics .tri-pol-avatar[data-dept="observation"] { background: #b48cff; color: #161616; }
+.tri-politics .tri-pol-avatar::after {
+  content: "";
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--faction, #161616);
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 1px #161616;
+}
+.tri-politics .tri-pol-candidate .tri-pol-avatar { width: 30px; height: 30px; }
+
+/* 4) 主界面：读数按指标取色 */
+.tri-game.is-v3 .v3-datum[data-datum="year"] .v3-datum-value { color: #8a6d00; }
+.tri-game.is-v3 .v3-datum[data-datum="stability"] .v3-datum-value { color: #1f7a3d; }
+.tri-game.is-v3 .v3-datum[data-datum="food"] .v3-datum-value { color: #b26a12; }
+.tri-game.is-v3 .v3-datum[data-datum="population"] .v3-datum-value { color: #0d6f8f; }
+.tri-game.is-v3 .v3-datum[data-datum="resource"] .v3-datum-value { color: #6b45b8; }
+.tri-game.is-v3 .v3-datum[data-datum="energy"] .v3-datum-value { color: #0d6f8f; }
+
+/* 5) 表盘顶部 1.5px 三色线（与菜单呼应，仅此一处） */
+.tri-game.is-v3 .v3-shell::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 1.5px;
+  z-index: 6;
+  pointer-events: none;
+  background: linear-gradient(90deg, #ff00f0 0 33.3%, #fffa00 33.3% 66.6%, #00ffa2 66.6% 100%);
+}
+
+/* 6) 侧栏小节标题：色块按顺序轮换（黄/青/橙/绿/紫） */
+.tri-game.is-v3 .v3-loghead::before,
+.tri-game.is-v3 .v3-data-sechead::before { background: #fffa00 !important; }
+.tri-game.is-v3 .v3-panel-head::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  background: #fffa00;
+  border: 1px solid #161616;
+  flex: none;
+}
+
+/* ------------------------------------------------------------------
+   事件档案选项：彻底中性化（覆盖早前按 tone 上色的高特异性规则）
+   只有悬停/选中才用黄色；属性 chip 仍保留绿/红
+   ------------------------------------------------------------------ */
+html body .tri-eventdoc .tri-eventdoc-choice,
+html body .tri-eventdoc .tri-eventdoc-choice.is-gain,
+html body .tri-eventdoc .tri-eventdoc-choice.is-loss,
+html body .tri-eventdoc .tri-eventdoc-choice.is-neutral {
+  border-left: 4px solid #d9d9d6 !important;
+  background: #ffffff !important;
+}
+html body .tri-eventdoc .tri-eventdoc-choice:hover,
+html body .tri-eventdoc .tri-eventdoc-choice:focus-visible,
+html body .tri-eventdoc .tri-eventdoc-choice.is-selected {
+  border-left-color: #fffa00 !important;
+}
+html body .tri-eventdoc .tri-eventdoc-choice .tri-eventdoc-choicenum {
+  color: #8a8a8a !important;
+}
+html body .tri-eventdoc .tri-eventdoc-choice.is-selected .tri-eventdoc-choicenum {
+  color: #161616 !important;
+}
+
+/* 事件抽屉里的选项条同样中性化 */
+html body .tri-evdraw-choice,
+html body .tri-evdraw-choice.is-selected {
+  border-left: 3px solid #d9d9d6 !important;
+}
+html body .tri-evdraw-choice:hover { border-left-color: #fffa00 !important; }
+
+/* 后续事件 / 权重 / 链：中性灰（压过 data-tone 的高特异性规则） */
+html body .tri-eventdoc .tri-eventdoc-impact[data-kind="influence"],
+html body .tri-eventdoc .tri-eventdoc-impact[data-kind="followup"],
+html body .tri-eventdoc .tri-eventdoc-impact[data-kind="follow-up"],
+html body .tri-eventdoc .tri-eventdoc-impact[data-kind="weight"],
+html body .tri-eventdoc .tri-eventdoc-impact[data-kind="chain"],
+html body .tri-eventdoc .tri-eventdoc-mod {
+  color: #5c5c5c !important;
+  background: rgba(22, 22, 22, .06) !important;
+  border-color: rgba(22, 22, 22, .3) !important;
+}
+
+/* ==================================================================
+   横屏适配：手机（≤560 高）/ 平板（≤840 高且 ≤1280 宽）
+   ================================================================== */
+.v3-shell.is-compact-landscape .v3-side,
+.v3-shell.is-compact-landscape .v3-panel-bg,
+.v3-shell.is-compact-landscape .v3-panels-toggle,
+.v3-shell.is-compact-landscape .v3-foot,
+.v3-shell.is-compact-landscape .v3-mast-meta { display: none !important; }
+
+.v3-shell.is-compact-landscape .v3-mast { left: 24px; right: 24px; top: 8px; }
+.v3-shell.is-compact-landscape .v3-era { top: 8px; }
+.v3-shell.is-compact-landscape .v3-dial-title { font-size: 40px; }
+.v3-shell.is-compact-landscape .v3-key-label { font-size: 19px; }
+
+/* 功能键在紧凑横屏里稍微收紧，避免和读数重叠 */
+.v3-shell.is-compact-landscape .v3-datum-value { font-size: 20px; }
+.v3-shell.is-compact-landscape .v3-datum-label { font-size: 7.5px; }
+.v3-shell.is-compact-landscape .v3-datum-sub { display: none; }
+
+/* 菜单：横屏手机 / 平板 */
+@media (orientation: landscape) and (max-height: 560px) {
+  .tri-menu-v2 { padding: 10px 16px; }
+  .menu2-shell { padding: 12px 18px !important; gap: 16px !important; }
+  .menu2-title { font-size: clamp(30px, 4.6vw, 40px) !important; }
+  .menu2-title-en, .menu2-tagline, .menu2-chips { display: none !important; }
+  .menu2-nav { gap: 4px !important; }
+  .menu2-item { height: 32px !important; }
+  .menu2-item.is-primary { height: 38px !important; }
+  .menu2-item-label { font-size: 11.5px !important; }
+  .menu2-item-en { font-size: 6px !important; }
+  .menu2-hint, .menu2-footer, .menu2-leftfoot { display: none !important; }
+  .menu2-frame { width: 210px !important; height: 190px !important; }
+  .menu2-frame-cap { height: 34px !important; margin-top: 6px !important; gap: 6px !important; }
+  .menu2-frame-meta { display: none !important; }
+  .menu2-frame-title { font-size: 9.5px !important; }
+}
+
+/* 平板横屏：1024×768 / 1180×820 */
+@media (orientation: landscape) and (min-height: 561px) and (max-height: 840px) and (max-width: 1280px) {
+  .menu2-shell { padding: 18px 24px !important; gap: 22px !important; }
+  .menu2-title { font-size: clamp(44px, 5.6vw, 60px) !important; }
+  .menu2-tagline { font-size: 11px !important; }
+  .menu2-frame { width: min(34vw, 380px) !important; height: min(52vh, 340px) !important; }
+  .menu2-item { height: 38px !important; }
+  .menu2-item.is-primary { height: 44px !important; }
+}
+
+/* 手机横屏：恢复桌面绝对定位舞台（覆盖 ≤960px 的竖屏单列布局） */
+@media (orientation: landscape) and (max-height: 560px) {
+  .tri-game.is-v3 { overflow: hidden !important; }
+  .tri-game.is-v3 .v3-shell { position: absolute !important; inset: 0 !important; }
+  .tri-game.is-v3 .v3-stage {
+    position: absolute !important;
+    left: 50% !important;
+    top: 50% !important;
+    transform: translate(-50%, -50%) scale(var(--v3-scale, 1)) !important;
+    width: 1600px !important;
+    height: 900px !important;
+    min-height: 0 !important;
+    display: block !important;
+    padding: 0 !important;
+  }
+  .tri-game.is-v3 .v3-keys,
+  .tri-game.is-v3 .v3-rotor,
+  .tri-game.is-v3 .v3-dial-static { display: block !important; }
+  .tri-game.is-v3 .v3-mobile-dial,
+  .tri-game.is-v3 .v3-mobile-bar,
+  .tri-game.is-v3 .v3-mobile-nav { display: none !important; }
+  .tri-game.is-v3 .v3-mast {
+    position: absolute !important;
+    left: 24px !important;
+    right: 24px !important;
+    top: 8px !important;
+    width: auto !important;
+    border: 0 !important;
+  }
+  .tri-game.is-v3 .v3-era {
+    position: absolute !important;
+    left: 50% !important;
+    top: 8px !important;
+    transform: translateX(-50%) !important;
+    width: auto !important;
+    flex: none !important;
+  }
+  .tri-game.is-v3 .v3-datum {
+    position: absolute !important;
+    width: auto !important;
+    border: 0 !important;
+    padding: 0 !important;
+    flex: none !important;
+  }
+}
+
+/* 手机横屏菜单：强制恢复两栏（覆盖 ≤900px 的单列） */
+@media (orientation: landscape) and (max-height: 560px) {
+  .tri-menu-v2 .menu2-shell {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) 210px !important;
+    grid-template-rows: 1fr !important;
+    align-items: center !important;
+    gap: 16px !important;
+    padding: 10px 16px !important;
+  }
+  .tri-menu-v2 .menu2-left { grid-column: 1 !important; grid-row: 1 !important; min-width: 0; }
+  .tri-menu-v2 .menu2-frame { grid-column: 2 !important; grid-row: 1 !important; order: 0 !important; justify-self: end !important; }
+  .tri-menu-v2 .menu2-title { font-size: 34px !important; letter-spacing: .04em !important; }
+  .tri-menu-v2 .menu2-eyebrow, .tri-menu-v2 .menu2-latin { display: none !important; }
+  .tri-menu-v2 .menu2-topline-meta { display: none !important; }
+  .tri-menu-v2 .menu2-rule { margin: 4px 0 2px !important; }
+}
+
+/* 手机横屏：菜单底色固定纸白，等高线在窄高屏上过密，隐藏 */
+@media (orientation: landscape) and (max-height: 560px) {
+  .tri-menu-v2 { background: #f4f4f2 !important; }
+  .tri-menu-v2::after, .tri-menu-v2 .tri-menu-fallback { display: none !important; }
+  .menu2-shell { background: transparent !important; }
+}

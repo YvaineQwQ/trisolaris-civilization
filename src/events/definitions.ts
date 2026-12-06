@@ -10,6 +10,7 @@
  *
  * 事件链 / 概率乘数见 src/events/system.ts 的 CHAIN_INFLUENCE 与 docs/EVENTS.md。
  */
+import { POLITICS_EVENT_DEFS } from "./politics-events";
 import type {
   EventCategory,
   EventChoiceDef,
@@ -103,6 +104,8 @@ function fu(
 
 /** 事件总表（分批写入，顺序即为内容编排顺序）。 */
 export const EVENT_DEFS: GameEventDef[] = [
+  // 政治事件（独立触发，不进入随机池；见 politics-events.ts）
+  ...POLITICS_EVENT_DEFS,
   // ── 环境 ──────────────────────────────────────────────────────────
   {
     id: "env_red_dawn",

@@ -5,12 +5,15 @@
  * 左右常驻档案栏（编年史 / 事件）、可隐藏侧栏、时间流速浮层。
  * 只读取 ViewModel；所有状态修改通过 shell.api().actions。
  */
-import type { ActiveEventView, EventChoiceView, ViewModel } from "../game/viewTypes";
+import type { ActiveEventView, EventChoiceView, EventHistoryView, ViewModel } from "../game/viewTypes";
 import type { GameShell } from "./types";
 import { append, clear, el, on, setText } from "./dom";
 import { deriveChronicleFromView, chronicleSignature, chronicleKindCounts } from "../events/chronicle";
 import type { ChronicleEntry } from "../events/chronicle";
 import { TIME_SPEEDS, TURN_YEARS } from "../core/constants";
+import { ERA_CHAOTIC_TEMP_HIGH, ERA_CHAOTIC_TEMP_LOW, eraMultipliers } from "../environment/era";
+import { inheritRatioForGrade } from "../civilization/cycle";
+import { causeAccentVar } from "../civilization/cycle-causes";
 
 export interface GameV3Handle {
   el: HTMLElement;
@@ -23,7 +26,7 @@ const CY = 452;
 const RING_IN = 332;
 const RING_OUT = 422;
 const ARC_R = 330;
-const DATUM_R = 366;
+const DATUM_R = 372;
 const LOAD_BLOCKS = 100;
 const NS = "http://www.w3.org/2000/svg";
 const REDUCED =
@@ -77,6 +80,31 @@ interface DatumRef {
   root: HTMLElement;
   value: HTMLElement;
   sub: HTMLElement;
+}
+
+/** 事件选项净倾向：增益=绿 / 减益=红 / 中性=灰（用于左侧色条）。 */
+function choiceTone(choice: EventChoiceView): "gain" | "loss" | "neutral" {
+  let score = 0;
+  for (const effect of choice.effects ?? []) {
+    if (effect.tone === "gain") score += 1;
+    else if (effect.tone === "loss") score -= 1;
+  }
+  return score > 0 ? "gain" : score < 0 ? "loss" : "neutral";
+}
+
+/** 选项的量化效果 chip：最多 3 条，按 tone 上色。 */
+function choiceEffectChips(choice: EventChoiceView): HTMLElement[] {
+  const chips: HTMLElement[] = [];
+  for (const effect of (choice.effects ?? []).slice(0, 4)) {
+    if (effect.kind === "flag" || effect.delta == null || !Number.isFinite(effect.delta)) continue;
+    const value = Math.round(effect.delta * 10) / 10;
+    chips.push(el("span", {
+      cls: "v3-eff is-" + effect.tone,
+      text: effect.label + " " + (value > 0 ? "+" : "") + value + effect.unit,
+    }));
+    if (chips.length >= 3) break;
+  }
+  return chips;
 }
 
 export function createGameV3(shell: GameShell): GameV3Handle {
@@ -147,10 +175,10 @@ export function createGameV3(shell: GameShell): GameV3Handle {
     { key: "round", deg: -38, en: "ROUND / 轮次" },
     { key: "era", deg: -25.3, en: "ERA / 纪元" },
     { key: "year", deg: -12.7, en: "YEAR / 星历" },
-    { key: "stability", deg: 0, en: "STABILITY / 稳定度" },
+    { key: "stability", deg: 0, en: "STAB. / 稳定度" },
     { key: "food", deg: 12.7, en: "FOOD / 食物" },
-    { key: "population", deg: 25.3, en: "POPULATION / 人口" },
-    { key: "resource", deg: 38, en: "RESOURCE / 资源" },
+    { key: "population", deg: 25.3, en: "POP. / 人口" },
+    { key: "resource", deg: 38, en: "RES. / 资源" },
   ];
   for (const item of datums) {
     const pos = polar(item.deg, DATUM_R);
@@ -310,7 +338,18 @@ export function createGameV3(shell: GameShell): GameV3Handle {
   pauseBadge.appendChild(el("i"));
   pauseBadge.appendChild(el("span", { text: "已暂停" }));
   pauseBadge.appendChild(el("em", { text: "PAUSED" }));
-  const loader = el("div", { cls: "v3-loader", attrs: { "aria-hidden": "true" } });
+  const loader = el("div", {
+    cls: "v3-loader",
+    attrs: {
+      "aria-hidden": "true",
+      role: "progressbar",
+      "aria-valuemin": "0",
+      "aria-valuemax": "100",
+      "aria-valuenow": "0",
+      "aria-live": "polite",
+      "aria-label": "读取模拟数据",
+    },
+  });
   const loaderKicker = el("div", { cls: "v3-loader-kicker", text: "SIMULATION DATA · READOUT" });
   const loaderLabel = el("div", { cls: "v3-loader-label", text: "正在读取模拟数据：" });
   const loaderPctRow = el("div", { cls: "v3-loader-pctrow" });
@@ -342,6 +381,7 @@ export function createGameV3(shell: GameShell): GameV3Handle {
     const value = Math.max(0, Math.min(100, pct));
     const count = Math.round(value);
     setText(loaderPct, String(count).padStart(3, "0"));
+    loader.setAttribute("aria-valuenow", String(count));
     if (count !== lastFillCount) {
       for (let i = 0; i < loadBlockEls.length; i += 1) {
         loadBlockEls[i].classList.toggle("is-filled", i < count);
@@ -381,6 +421,8 @@ export function createGameV3(shell: GameShell): GameV3Handle {
         ? "SIMULATION STATE · RESUMING"
         : "SIMULATION DATA · READOUT");
     loader.setAttribute("aria-hidden", "false");
+    loader.setAttribute("aria-label", options.label.replace(/[：:]$/, "") + " " + options.target.replace(/^TARGET · /, ""));
+    loader.setAttribute("aria-valuenow", "0");
     loading = true;
     resetLoadRing();
     const started = typeof performance !== "undefined" ? performance.now() : Date.now();
@@ -441,9 +483,10 @@ export function createGameV3(shell: GameShell): GameV3Handle {
         shell.notify("有未处理的待决事件，处理完后模拟会自动继续", "warn");
         return;
       }
+      /* 结算倒计时按真实时间推进，即使暂停也会到期；
+         以前这里直接 return，导致读档后带着 pendingOutcome 就永远解不开暂停。 */
       if (view?.events?.outcomePending) {
-        shell.notify("事件正在结算，请稍候再继续", "warn");
-        return;
+        shell.notify("事件结算报告将在继续后送达", "info");
       }
       startLoading({
         mode: "resume",
@@ -496,9 +539,12 @@ export function createGameV3(shell: GameShell): GameV3Handle {
   const leftOpen = el("button", { cls: "v3-openlink", attrs: { type: "button" } });
   leftOpen.appendChild(el("span", { text: "打开完整编年史" }));
   leftOpen.appendChild(el("i", { text: "→" }));
+  const leftTimeline = el("button", { cls: "v3-openlink", attrs: { type: "button" } });
+  leftTimeline.appendChild(el("span", { text: "文明史时间轴" }));
+  leftTimeline.appendChild(el("i", { text: "→" }));
   const leftFoot = el("div", { cls: "v3-pfoot" });
   append(leftFoot, el("span", { text: "END OF RECORD" }), el("span", { text: "PAGE 02 / 06" }));
-  append(leftInner, leftHead, leftMeta, leftFilters, leftScroll, leftOpen, leftFoot);
+  append(leftInner, leftHead, leftMeta, leftFilters, leftScroll, leftOpen, leftTimeline, leftFoot);
   leftPanel.appendChild(leftInner);
   stage.appendChild(leftPanel);
 
@@ -532,8 +578,35 @@ export function createGameV3(shell: GameShell): GameV3Handle {
   stage.appendChild(eraChip);
 
   const foot = el("footer", { cls: "v3-foot" });
-  append(foot, el("span", { text: "OBSERVATION STATION 01" }), el("span", { text: "v1.8.0 · END OF RECORD" }));
+  append(foot, el("span", { text: "OBSERVATION STATION 01" }), el("span", { text: "v1.9.0 · END OF RECORD" }));
   stage.appendChild(foot);
+
+  /* ---------------- mobile dial（≤960px 生效：环形键 + 中心盘） ---------------- */
+  const mobileDial = el("div", { cls: "v3-mobile-dial", attrs: { role: "group", "aria-label": "功能导航" } });
+  const mdRotor = el("div", { cls: "v3-md-rotor", attrs: { "aria-hidden": "true" } });
+  mobileDial.appendChild(mdRotor);
+  const mdDisc = el("button", {
+    cls: "v3-md-disc",
+    attrs: { type: "button", "aria-label": "暂停或继续模拟" },
+  });
+  const mdTitle = el("b", { text: "三体纪元" });
+  const mdMeta = el("span", { text: "E1 · 星历 0 年" });
+  const mdState = el("i", { text: "运行中" });
+  append(mdDisc, mdTitle, mdMeta, mdState);
+  on(mdDisc, "click", () => shell.api()?.actions.togglePause());
+  mobileDial.appendChild(mdDisc);
+  keys.forEach((spec, index) => {
+    const btn = el("button", {
+      cls: "v3-md-key",
+      attrs: { type: "button", "aria-label": spec.label, title: spec.label },
+    });
+    btn.style.setProperty("--a", String(index * 45 - 90) + "deg");
+    btn.appendChild(el("b", { text: spec.label }));
+    btn.appendChild(el("span", { text: spec.idx }));
+    on(btn, "click", () => activateKey(spec));
+    mobileDial.appendChild(btn);
+  });
+  stage.appendChild(mobileDial);
 
   /* ---------------- drawer (完整档案 / 图鉴) ---------------- */
   const scrim = el("div", { cls: "v3-scrim tri-hidden", attrs: { "aria-hidden": "true" } });
@@ -565,6 +638,8 @@ export function createGameV3(shell: GameShell): GameV3Handle {
 
   /* ---------------- speed panel ---------------- */
   const speedPanel = el("div", { cls: "v3-speed tri-hidden", attrs: { role: "group", "aria-label": "时间流速" } });
+  const speedTitle = el("span", { cls: "v3-speed-title", text: "时间流速 / TIME" });
+  speedPanel.appendChild(speedTitle);
   const speedButtons: HTMLButtonElement[] = [];
   for (let i = 0; i < TIME_SPEEDS.length; i += 1) {
     const value = TIME_SPEEDS[i];
@@ -688,24 +763,73 @@ export function createGameV3(shell: GameShell): GameV3Handle {
     if (active) {
       const card = el("div", { cls: "v3-event-card" });
       card.appendChild(el("span", { cls: "v3-event-tag", text: active.categoryName + " · " + active.category.toUpperCase() }));
+      if (active.chainStage > 1) {
+        card.appendChild(el("span", { cls: "v3-event-chain", text: "事件链 · 第 " + active.chainStage + " 幕" }));
+      }
       card.appendChild(el("h3", { text: active.title }));
       card.appendChild(el("p", { text: active.short }));
       card.appendChild(el("div", { cls: "v3-event-rem", text: events?.outcomePending ? "结算中 · 等待报告" : "未处理将按默认选项结算" }));
-      const choices = el("div", { cls: "v3-choices" });
+      /* 与大窗保持一致：先在侧栏选中，再点“执行此选择”才真正结算。 */
+      const choices = el("div", { cls: "v3-choices", attrs: { role: "group", "aria-label": "事件决策" } });
+      let selected: EventChoiceView | null = null;
+      const choiceButtons: HTMLButtonElement[] = [];
+      const confirm = el("button", {
+        cls: "v3-choice-confirm",
+        text: "请先选择一项行动",
+        attrs: { type: "button", disabled: "true" },
+      });
+      const syncChoice = (): void => {
+        for (const node of choiceButtons) {
+          const on = node.dataset.choiceId === selected?.id;
+          node.classList.toggle("is-selected", on);
+          node.setAttribute("aria-pressed", on ? "true" : "false");
+        }
+        const ready = Boolean(selected);
+        confirm.disabled = !ready;
+        setText(confirm, ready ? "执行此选择 · " + (selected?.label ?? "") : "请先选择一项行动");
+      };
       for (const choice of active.choices) {
-        const btn = el("button", { cls: "v3-choice", attrs: { type: "button" } });
-        if (!choice.available) btn.disabled = true;
+        const btn = el("button", { cls: "v3-choice", attrs: { type: "button", "aria-pressed": "false" } });
+        btn.dataset.choiceId = choice.id;
+        btn.classList.add("is-" + choiceTone(choice));
+        if (!choice.available) {
+          btn.disabled = true;
+          btn.setAttribute("aria-disabled", "true");
+          btn.setAttribute("title", "当前条件不满足");
+        }
         btn.appendChild(el("b", { text: choice.label }));
         btn.appendChild(el("span", { text: choice.description }));
-        btn.addEventListener("click", () => shell.api()?.actions.resolveEvent(choice.id));
+        const chips = choiceEffectChips(choice);
+        if (chips.length > 0) {
+          const row = el("div", { cls: "v3-choice-effs" });
+          for (const chip of chips) row.appendChild(chip);
+          btn.appendChild(row);
+        }
+        btn.addEventListener("click", () => {
+          if (!choice.available) return;
+          selected = choice;
+          syncChoice();
+          confirm.focus();
+        });
+        choiceButtons.push(btn);
         choices.appendChild(btn);
       }
+      const confirmRow = el("div", { cls: "v3-choice-confirmrow" });
+      confirmRow.appendChild(confirm);
+      confirm.addEventListener("click", () => {
+        if (!selected?.available) return;
+        const choice = selected;
+        selected = null;
+        syncChoice();
+        shell.api()?.actions.resolveEvent(choice.id);
+      });
       card.appendChild(choices);
+      card.appendChild(confirmRow);
       const expand = el("div", { cls: "v3-event-expand", text: "点击事件卡片查看完整档案 →" });
       card.appendChild(expand);
       card.addEventListener("click", (clickEvent) => {
         const target = clickEvent.target as Element | null;
-        if (target && target.closest(".v3-choice")) return;
+        if (target && target.closest(".v3-choice, .v3-choice-confirmrow")) return;
         if (active) openEventModal(active);
       });
       eventSlot.appendChild(card);
@@ -718,12 +842,24 @@ export function createGameV3(shell: GameShell): GameV3Handle {
     }
     clear(rightLog);
     for (const item of history.slice(-5).reverse()) {
-      const row = el("div", { cls: "v3-logrow" });
+      const row = el("div", {
+        cls: "v3-logrow",
+        attrs: { role: "button", tabindex: "0", title: "查看这次选择的结算结果" },
+      });
       row.appendChild(el("span", { cls: "v3-logrow-year", text: String(Math.round(item.year)) }));
       const text = el("div", { cls: "v3-logrow-text" });
       text.appendChild(el("b", { text: item.title }));
       text.appendChild(el("small", { text: item.choiceLabel }));
       row.appendChild(text);
+      const open = (): void => openEventRecord(item);
+      on(row, "click", open);
+      on(row, "keydown", (event) => {
+        const key = (event as KeyboardEvent).key;
+        if (key === "Enter" || key === " ") {
+          event.preventDefault();
+          open();
+        }
+      });
       rightLog.appendChild(row);
     }
     if (history.length === 0) rightLog.appendChild(el("p", { cls: "v3-side-empty", text: "事件簿尚未记录。" }));
@@ -733,14 +869,72 @@ export function createGameV3(shell: GameShell): GameV3Handle {
     const history = shell.view()?.events?.history ?? [];
     openDrawer("CODEX / 事件图鉴", "事件图鉴", (body) => {
       body.appendChild(el("p", { cls: "v3-drawer-lead", text: "已解锁 " + history.length + " 条。未经历的事件保持未记录，随着文明推进逐步解锁。" }));
+      const upcoming = shell.view()?.events?.upcomingChains ?? [];
+      if (upcoming.length > 0) {
+        body.appendChild(el("p", { cls: "v3-drawer-lead", text: "待续事件链 / UPCOMING · 已排期、尚未落地的一幕" }));
+        const chainList = el("div", { cls: "v3-chain-list" });
+        for (const chain of upcoming) {
+          chainList.appendChild(el("div", {
+            cls: "v3-chain-row",
+            text: "第 " + chain.stage + " 幕 · " + chain.label + " · 约第 " + Math.round(chain.dueTurn) + " 回合",
+          }));
+        }
+        body.appendChild(chainList);
+      }
+      const codex = shell.view()?.events?.codex ?? [];
+      if (codex.length > 0) {
+        body.appendChild(el("p", { cls: "v3-drawer-lead", text: "已解锁统计 / CODEX · 见过 / 抉择 / 分支" }));
+        const stats = el("div", { cls: "v3-codex-stats" });
+        for (const entry of codex) {
+          const row = el("div", { cls: "v3-codex-stat" });
+          row.appendChild(el("b", { text: entry.title }));
+          row.appendChild(el("span", {
+            text: "见过 " + entry.seen + " 次 · 抉择 " + entry.chosen + " 次 · 分支 " + entry.branches + " 条",
+          }));
+          if (entry.branchLabels.length > 0) row.title = entry.branchLabels.join(" / ");
+          stats.appendChild(row);
+        }
+        body.appendChild(stats);
+      }
+      const chains = shell.view()?.events?.chains ?? [];
+      if (chains.length > 0) {
+        body.appendChild(el("p", { cls: "v3-drawer-lead", text: "事件链档案 / CHAINS · 同一链根的多幕记录" }));
+        const archive = el("div", { cls: "v3-chain-archive" });
+        for (const chain of chains.slice(0, 6)) {
+          const row = el("div", { cls: "v3-chain-archive-row" });
+          row.appendChild(el("b", { text: chain.title }));
+          const track = el("div", { cls: "v3-chain-archive-track" });
+          for (const stage of chain.stages) {
+            track.appendChild(el("span", { text: "第 " + stage.stage + " 幕 · " + stage.title }));
+          }
+          row.appendChild(track);
+          archive.appendChild(row);
+        }
+        body.appendChild(archive);
+      }
       const list = el("div", { cls: "v3-codex-list" });
       for (const item of history.slice(-80).reverse()) {
-        const row = el("div", { cls: "v3-codex-row" });
+        const row = el("div", {
+          cls: "v3-codex-row",
+          attrs: { role: "button", tabindex: "0", title: "查看这次选择的结算结果" },
+        });
         row.appendChild(el("span", { cls: "v3-codex-year", text: Math.round(item.year) + " 年" }));
         const text = el("div", { cls: "v3-codex-text" });
-        text.appendChild(el("b", { text: item.title }));
+        text.appendChild(el("b", { text: (item.chainStage > 1 ? "第 " + item.chainStage + " 幕 · " : "") + item.title }));
         text.appendChild(el("span", { text: item.choiceLabel + " · " + item.outcome }));
         row.appendChild(text);
+        const open = (): void => {
+          closeDrawer();
+          openEventRecord(item);
+        };
+        on(row, "click", open);
+        on(row, "keydown", (event) => {
+          const key = (event as KeyboardEvent).key;
+          if (key === "Enter" || key === " ") {
+            event.preventDefault();
+            open();
+          }
+        });
         list.appendChild(row);
       }
       for (let i = 0; i < 6; i += 1) {
@@ -906,13 +1100,20 @@ export function createGameV3(shell: GameShell): GameV3Handle {
 
   function openEventModal(active: ActiveEventView): void {
     if (loading) return;
+    /* v1.9：事件档案统一走主题层的 eventdoc 弹窗（与线上 v1.7 完全一致）。 */
+    shell.openModal("event");
+    return;
     eventModalDefId = active.defId;
     eventSelectedChoice = null;
     eventChoiceButtons = [];
     eventConfirmButton = null;
     eventForecastBody = null;
     setText(eventWindowTitle, active.title);
-    setText(eventWindowKicker, "EVENT / " + active.categoryName + " · 第 " + Math.round(active.triggerYear) + " 年");
+    setText(
+      eventWindowKicker,
+      "EVENT / " + active.categoryName + " · 第 " + Math.round(active.triggerYear) + " 年"
+        + (active.chainStage > 1 ? " · 事件链 第 " + active.chainStage + " 幕" : ""),
+    );
     clear(eventWindowBody);
     clear(eventWindowFoot);
 
@@ -921,7 +1122,7 @@ export function createGameV3(shell: GameShell): GameV3Handle {
     const meta = el("div", { cls: "v3-event-window-meta" });
     meta.appendChild(el("span", { text: active.categoryName }));
     meta.appendChild(el("span", { text: "星历 " + Math.round(active.triggerYear) + " 年" }));
-    if (active.subtitle) meta.appendChild(el("span", { text: active.subtitle }));
+    if (active.subtitle) meta.appendChild(el("span", { text: active.subtitle! }));
     story.appendChild(meta);
 
     const artSrc = eventArtSrc(active.illustration);
@@ -941,7 +1142,7 @@ export function createGameV3(shell: GameShell): GameV3Handle {
       if (paragraph.trim()) body.appendChild(el("p", { text: paragraph.trim() }));
     }
     story.appendChild(body);
-    if (active.flavor) story.appendChild(el("blockquote", { cls: "v3-event-window-flavor", text: active.flavor }));
+    if (active.flavor) story.appendChild(el("blockquote", { cls: "v3-event-window-flavor", text: active.flavor! }));
 
     const forecast = el("section", { cls: "v3-event-window-forecast" });
     const forecastHead = el("div", { cls: "v3-event-window-choicehead" });
@@ -963,13 +1164,19 @@ export function createGameV3(shell: GameShell): GameV3Handle {
         attrs: { type: "button", "aria-pressed": "false" },
       });
       btn.dataset.choiceId = choice.id;
+      btn.classList.add("is-" + choiceTone(choice));
       if (!choice.available) btn.disabled = true;
       const head = el("div", { cls: "v3-event-window-choicehead" });
       head.appendChild(el("b", { text: choice.label }));
-      if (choice.risk) head.appendChild(el("span", { cls: "v3-event-window-risk", text: choice.risk }));
+      if (choice.risk) head.appendChild(el("span", { cls: "v3-event-window-risk", text: choice.risk! }));
       btn.appendChild(head);
       btn.appendChild(el("p", { text: choice.description }));
-      if (choice.preview.length > 0) {
+      const chips = choiceEffectChips(choice);
+      if (chips.length > 0) {
+        const preview = el("div", { cls: "v3-event-window-preview" });
+        for (const chip of chips) preview.appendChild(chip);
+        btn.appendChild(preview);
+      } else if (choice.preview.length > 0) {
         const preview = el("div", { cls: "v3-event-window-preview" });
         for (const line of choice.preview.slice(0, 5)) preview.appendChild(el("span", { text: line }));
         btn.appendChild(preview);
@@ -1031,6 +1238,7 @@ export function createGameV3(shell: GameShell): GameV3Handle {
     { id: "resource", label: "资源", en: "RESOURCE" },
   ];
   let dataTab: DataTab = "year";
+  let lastDataRenderAt = 0;
 
   function dataTabForDatum(key: string): DataTab {
     if (key === "stability" || key === "food" || key === "population" || key === "resource") return key;
@@ -1118,8 +1326,27 @@ export function createGameV3(shell: GameShell): GameV3Handle {
         dataTile("纪元 / ERA", "E" + view.meta.era + " " + view.meta.eraName),
         dataTile("每回合 / STEP", TURN_YEARS + " 年"),
         dataTile("事件 / EVENTS", fmt(view.events?.totalTriggered ?? 0) + " 次"),
+        dataTile("文明轮次 / CYCLE", "第 " + view.meta.cycleIndex + " 轮"),
+        dataTile(
+          "本轮存续 / SURVIVED",
+          Math.max(0, Math.round(view.meta.year - view.meta.cycleStartedYear)) + " / " + Math.round(view.meta.cycleTargetYears) + " 年",
+        ),
       );
       dataBody.appendChild(grid);
+      if (view.meta.cycleRecords.length > 0) {
+        dataBody.appendChild(el("h3", { cls: "v3-data-sechead", text: "文明结算 / CYCLE LOG" }));
+        const cycleList = el("div", { cls: "v3-data-cyclelist" });
+        for (const record of view.meta.cycleRecords) {
+          const row = el("div", { cls: "v3-data-cyclerow" });
+          row.appendChild(el("b", { cls: "v3-cycle-no", text: "第 " + record.index + " 轮" }));
+          row.appendChild(el("span", {
+            text: " · 存续 " + Math.round(record.survivedYears) + " 年 · "
+              + (record.grade ? record.grade + " · " + (record.points ?? 0) + " 分 · " : "") + record.endReason,
+          }));
+          cycleList.appendChild(row);
+        }
+        dataBody.appendChild(cycleList);
+      }
       dataBody.appendChild(el("h3", { cls: "v3-data-sechead", text: "纪元进度 / ERA PROGRESS" }));
       dataBody.appendChild(dataBar(
         "E" + view.civ.era.value + " " + view.civ.era.name,
@@ -1283,6 +1510,367 @@ export function createGameV3(shell: GameShell): GameV3Handle {
   on(dataBackdrop, "click", closeDataModal);
   on(dataClose, "click", closeDataModal);
 
+  /* ---------------- event record overlay（历史事件回看） ---------------- */
+  const recordModal = el("div", {
+    cls: "v3-record-modal tri-hidden",
+    attrs: { role: "dialog", "aria-modal": "true", "aria-label": "历史事件记录" },
+  });
+  const recordBackdrop = el("div", { cls: "v3-record-backdrop", attrs: { "aria-hidden": "true" } });
+  const recordWindow = el("section", { cls: "v3-record-window" });
+  const recordHead = el("header", { cls: "v3-record-head" });
+  const recordHeadText = el("div", { cls: "v3-record-headtext" });
+  const recordKicker = el("span", { cls: "v3-record-kicker", text: "EVENT RECORD / 事件存档" });
+  const recordTitle = el("h2", { cls: "v3-record-title", text: "事件记录" });
+  append(recordHeadText, recordKicker, recordTitle);
+  const recordClose = el("button", { cls: "v3-record-close", text: "×", attrs: { type: "button", "aria-label": "关闭" } });
+  append(recordHead, recordHeadText, recordClose);
+  const recordBody = el("div", { cls: "v3-record-body" });
+  const recordFoot = el("footer", { cls: "v3-record-foot", text: "Esc 关闭 · 记录来自纪元存续理事会档案" });
+  append(recordWindow, recordHead, recordBody, recordFoot);
+  append(recordModal, recordBackdrop, recordWindow);
+  stage.appendChild(recordModal);
+
+  function renderEventRecord(item: EventHistoryView): void {
+    setText(recordKicker, "EVENT RECORD / 事件存档 · E-" + String(item.id).padStart(3, "0"));
+    setText(recordTitle, item.title);
+    clear(recordBody);
+    const meta = el("div", { cls: "v3-record-meta" });
+    append(
+      meta,
+      el("span", { text: Math.round(item.year) + " 年" }),
+      el("span", { text: "回合 " + item.turn }),
+      el("span", { text: item.categoryName }),
+    );
+    if (item.chainStage > 1) meta.appendChild(el("span", { text: "事件链 · 第 " + item.chainStage + " 幕" }));
+    recordBody.appendChild(meta);
+    const artSrc = eventArtSrc(item.illustration);
+    if (artSrc) {
+      const art = el("figure", { cls: "v3-record-art" });
+      const img = el("img", { attrs: { src: artSrc, alt: item.title + " · 事件插图", decoding: "async" } });
+      img.addEventListener("error", () => art.classList.add("is-missing"));
+      art.appendChild(img);
+      recordBody.appendChild(art);
+    }
+    const decision = el("div", { cls: "v3-record-block is-decision" });
+    decision.appendChild(el("span", { cls: "v3-record-kicker", text: "当时的选择 / DECISION" }));
+    decision.appendChild(el("b", { text: item.choiceLabel || "未记录" }));
+    recordBody.appendChild(decision);
+    const outcome = el("div", { cls: "v3-record-block" });
+    outcome.appendChild(el("span", { cls: "v3-record-kicker", text: "结果 / OUTCOME" }));
+    outcome.appendChild(el("p", { text: item.outcome || "这次选择没有留下文字记载。" }));
+    recordBody.appendChild(outcome);
+    recordBody.appendChild(el("div", {
+      cls: "v3-record-effects",
+      text: item.effectsSummary || "量化结算未记录（该存档早于结算摘要版本）。",
+    }));
+  }
+
+  function openEventRecord(item: EventHistoryView): void {
+    if (loading) return;
+    renderEventRecord(item);
+    showOverlay(recordModal);
+    recordBody.scrollTop = 0;
+  }
+  function closeEventRecord(): void {
+    hideOverlay(recordModal);
+  }
+  on(recordBackdrop, "click", closeEventRecord);
+  on(recordClose, "click", closeEventRecord);
+
+  /* ---------------- cycle report overlay（文明结算报告） ---------------- */
+  const cycleModal = el("div", {
+    cls: "v3-record-modal tri-hidden",
+    attrs: { role: "dialog", "aria-modal": "true", "aria-label": "文明结算报告" },
+  });
+  const cycleBackdrop = el("div", { cls: "v3-record-backdrop", attrs: { "aria-hidden": "true" } });
+  const cycleWindow = el("section", { cls: "v3-record-window" });
+  const cycleHead = el("header", { cls: "v3-record-head" });
+  const cycleHeadText = el("div", { cls: "v3-record-headtext" });
+  const cycleKicker = el("span", { cls: "v3-record-kicker", text: "SETTLEMENT / 文明结算" });
+  const cycleTitle = el("h2", { cls: "v3-record-title", text: "文明结算" });
+  append(cycleHeadText, cycleKicker, cycleTitle);
+  const cycleClose = el("button", { cls: "v3-record-close", text: "×", attrs: { type: "button", "aria-label": "关闭" } });
+  append(cycleHead, cycleHeadText, cycleClose);
+  const cycleBody = el("div", { cls: "v3-record-body" });
+  const cycleFoot = el("footer", { cls: "v3-record-foot", text: "Esc 关闭 · 结算记录已写入编年史" });
+  append(cycleWindow, cycleHead, cycleBody, cycleFoot);
+  append(cycleModal, cycleBackdrop, cycleWindow);
+  stage.appendChild(cycleModal);
+
+  let lastCycleIndex = -1;
+
+  function openCycleReport(
+    record: ViewModel["meta"]["cycleRecords"][number],
+    meta: ViewModel["meta"],
+  ): void {
+    setText(cycleKicker, "SETTLEMENT / 文明结算 · 第 " + record.index + " 轮");
+    setText(cycleTitle, "第 " + record.index + " 轮文明结束");
+    clear(cycleBody);
+    const metaRow = el("div", { cls: "v3-record-meta" });
+    append(
+      metaRow,
+      el("span", { text: "存续 " + Math.round(record.survivedYears) + " 年" }),
+      el("span", { text: record.endReason }),
+      el("span", { text: "下一轮目标 " + Math.round(meta.cycleTargetYears) + " 年" }),
+    );
+    cycleBody.appendChild(metaRow);
+    if (record.grade) {
+      const grade = el("div", { cls: "v3-record-grade" });
+      grade.appendChild(el("b", { text: record.grade }));
+      grade.appendChild(el("span", { text: "评级 · " + (record.points ?? 0) + " 分" }));
+      if (record.detail) grade.appendChild(el("em", { text: record.detail }));
+      cycleBody.appendChild(grade);
+    }
+    const inherit = el("div", { cls: "v3-record-block is-decision" });
+    inherit.appendChild(el("span", { cls: "v3-record-kicker", text: "继承 / INHERITANCE" }));
+    inherit.appendChild(el("b", {
+      text: "资源保留 " + Math.round(inheritRatioForGrade(record.grade) * 100)
+        + "% · 科技档案完整继承 · 六部门部长全部更换",
+    }));
+    cycleBody.appendChild(inherit);
+    const next = el("div", { cls: "v3-record-block" });
+    next.appendChild(el("span", { cls: "v3-record-kicker", text: "新的纪元 / NEXT CYCLE" }));
+    next.appendChild(el("p", {
+      text: "第 " + meta.cycleIndex + " 轮文明已经开始。观测站与科技档案仍在，重建生产与新内阁是接下来的任务。",
+    }));
+    cycleBody.appendChild(next);
+    showOverlay(cycleModal);
+    cycleBody.scrollTop = 0;
+  }
+
+  function closeCycleReport(): void {
+    hideOverlay(cycleModal);
+  }
+  on(cycleBackdrop, "click", closeCycleReport);
+  on(cycleClose, "click", closeCycleReport);
+
+  /* ---------------- cycle fall overlay（换代演出：第 N 轮文明 · 毁于「XX」） ---------------- */
+  const fallModal = el("div", {
+    cls: "v3-fall tri-hidden",
+    attrs: { role: "dialog", "aria-modal": "true", "aria-label": "文明毁灭" },
+  });
+  const fallInner = el("div", { cls: "v3-fall-inner" });
+  const fallIndex = el("p", { cls: "v3-fall-index" });
+  const fallTitle = el("h2", { cls: "v3-fall-title" });
+  const fallSub = el("p", { cls: "v3-fall-sub" });
+  const fallDetail = el("p", { cls: "v3-fall-detail" });
+  const fallEmber = el("p", { cls: "v3-fall-ember", text: "但生命的火种仍在燃烧" });
+  const fallGrade = el("p", { cls: "v3-fall-grade" });
+  const fallNext = el("div", { cls: "v3-fall-next" });
+  const fallNextTitle = el("h3", { cls: "v3-fall-next-title" });
+  const fallNextMeta = el("p", { cls: "v3-fall-next-meta" });
+  const fallContinue = el("button", { cls: "v3-fall-btn", text: "进入下一轮", attrs: { type: "button" } });
+  append(fallNext, fallNextTitle, fallNextMeta, fallContinue);
+  append(fallInner, fallIndex, fallTitle, fallSub, fallDetail, fallEmber, fallGrade, fallNext);
+
+  /* 外圈刻度环：180 根一次性生成，之后只切透明度；颜色由 --ring-accent 驱动。 */
+  const fallRingWrap = el("div", { cls: "v3-fall-ring-wrap", attrs: { "aria-hidden": "true" } });
+  const fallRing = svg("svg", { class: "v3-fall-ring", viewBox: "-200 -200 400 400" });
+  for (let deg = 0; deg < 360; deg += 2) {
+    const isMajor = deg % 10 === 0;
+    const outer = 186;
+    const inner = outer - (isMajor ? 18 : 6);
+    const rad = ((deg - 90) * Math.PI) / 180;
+    fallRing.appendChild(svg("line", {
+      x1: (Math.cos(rad) * inner).toFixed(2),
+      y1: (Math.sin(rad) * inner).toFixed(2),
+      x2: (Math.cos(rad) * outer).toFixed(2),
+      y2: (Math.sin(rad) * outer).toFixed(2),
+      class: isMajor ? "major" : "minor",
+    }));
+  }
+  fallRing.appendChild(svg("circle", { cx: 0, cy: 0, r: 186 }));
+  fallRingWrap.appendChild(fallRing);
+
+  fallModal.appendChild(fallRingWrap);
+  fallModal.appendChild(fallInner);
+  stage.appendChild(fallModal);
+
+  let fallTimers: number[] = [];
+  let fallPlaying = false;
+
+  function prefersReducedMotion(): boolean {
+    return typeof window !== "undefined"
+      && typeof window.matchMedia === "function"
+      && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
+  function clearFallTimers(): void {
+    for (const timer of fallTimers) window.clearTimeout(timer);
+    fallTimers = [];
+  }
+
+  function showFallStage(stage: number): void {
+    fallModal.dataset.stage = String(stage);
+    const reveal = (node: HTMLElement, from: number): void => {
+      node.classList.toggle("is-on", stage >= from);
+    };
+    reveal(fallIndex, 2);
+    reveal(fallTitle, 2);
+    reveal(fallSub, 3);
+    reveal(fallDetail, 3);
+    reveal(fallEmber, 4);
+    reveal(fallGrade, 5);
+    reveal(fallNext, 6);
+  }
+
+  function fillFall(record: ViewModel["meta"]["cycleRecords"][number], meta: ViewModel["meta"]): void {
+    setText(fallIndex, "第 " + String(record.index).padStart(2, "0") + " 轮文明");
+    setText(fallTitle, record.causeTitle ? "毁于「" + record.causeTitle + "」" : record.endReason);
+    setText(fallSub, "该文明进步到 " + meta.eraName + " · 星历 " + Math.round(record.endedYear) + " 年");
+    setText(fallDetail, record.causeDetail ?? "");
+    setText(fallGrade, "评级 " + (record.grade ?? "—") + " · " + (record.points ?? 0) + " 分");
+    setText(fallNextTitle, "第 " + meta.cycleIndex + " 轮文明");
+    const ratio = Math.round(inheritRatioForGrade(record.grade) * 100);
+    setText(fallNextMeta, "资源继承 " + ratio + "% · 科技完整保留 · 六部门部长全部更换");
+    /* 毁灭原因分类决定长刻度/竖条/评级的颜色。 */
+    fallModal.style.setProperty("--ring-accent", "var(" + causeAccentVar(record.causeCategory) + ")");
+  }
+
+  function playCycleFall(
+    record: ViewModel["meta"]["cycleRecords"][number],
+    meta: ViewModel["meta"],
+  ): void {
+    clearFallTimers();
+    fillFall(record, meta);
+    fallPlaying = true;
+    fallModal.classList.remove("tri-hidden");
+    if (prefersReducedMotion()) {
+      showFallStage(6);
+      return;
+    }
+    showFallStage(1);
+    fallTimers.push(window.setTimeout(() => showFallStage(2), 600));
+    fallTimers.push(window.setTimeout(() => showFallStage(3), 2000));
+    fallTimers.push(window.setTimeout(() => showFallStage(4), 3200));
+    fallTimers.push(window.setTimeout(() => showFallStage(5), 4200));
+    fallTimers.push(window.setTimeout(() => showFallStage(6), 5400));
+  }
+
+  function skipCycleFall(): void {
+    if (!fallPlaying) return;
+    clearFallTimers();
+    showFallStage(6);
+  }
+
+  function closeCycleFall(): void {
+    if (!fallPlaying) return;
+    fallPlaying = false;
+    clearFallTimers();
+    fallModal.classList.add("tri-hidden");
+    fallModal.dataset.stage = "0";
+  }
+
+  on(fallContinue, "click", closeCycleFall);
+  on(fallModal, "click", (event) => {
+    if (event.target === fallModal) skipCycleFall();
+  });
+
+  /* ---------------- civilization history overlay（文明史时间轴） ---------------- */
+  const histModal = el("div", {
+    cls: "v3-record-modal tri-hidden",
+    attrs: { role: "dialog", "aria-modal": "true", "aria-label": "文明史时间轴" },
+  });
+  const histBackdrop = el("div", { cls: "v3-record-backdrop", attrs: { "aria-hidden": "true" } });
+  const histWindow = el("section", { cls: "v3-record-window is-wide" });
+  const histHead = el("header", { cls: "v3-record-head" });
+  const histHeadText = el("div", { cls: "v3-record-headtext" });
+  const histKicker = el("span", { cls: "v3-record-kicker", text: "CIVILIZATION HISTORY / 文明史" });
+  const histTitle = el("h2", { cls: "v3-record-title", text: "文明纪元史" });
+  append(histHeadText, histKicker, histTitle);
+  const histClose = el("button", { cls: "v3-record-close", text: "×", attrs: { type: "button", "aria-label": "关闭" } });
+  append(histHead, histHeadText, histClose);
+  const histBody = el("div", { cls: "v3-record-body" });
+  const histFoot = el("footer", { cls: "v3-record-foot", text: "Esc 关闭 · 每一轮文明都会在这里留下记录" });
+  append(histWindow, histHead, histBody, histFoot);
+  append(histModal, histBackdrop, histWindow);
+  stage.appendChild(histModal);
+
+  function renderCycleHistory(): void {
+    const view = shell.view();
+    if (!view) return;
+    const meta = view.meta;
+    clear(histBody);
+
+    const now = el("div", { cls: "v3-hist-now" });
+    const nowHead = el("div", { cls: "v3-hist-nowhead" });
+    nowHead.appendChild(el("b", { text: "第 " + meta.cycleIndex + " 轮" }));
+    nowHead.appendChild(el("span", { text: meta.gameOver ? "已终结 / ENDED" : "进行中 / IN PROGRESS" }));
+    now.appendChild(nowHead);
+    const survived = Math.max(0, Math.round(meta.year - meta.cycleStartedYear));
+    const target = Math.max(1, Math.round(meta.cycleTargetYears));
+    now.appendChild(el("div", {
+      cls: "v3-hist-nowmeta",
+      text: "已存续 " + survived + " 年 · 目标 " + target + " 年 · 完成度 " + Math.min(100, Math.round((survived / target) * 100)) + "%",
+    }));
+    const bar = el("div", { cls: "v3-hist-bar" });
+    const fill = el("i");
+    fill.style.width = Math.min(100, (survived / target) * 100).toFixed(1) + "%";
+    bar.appendChild(fill);
+    now.appendChild(bar);
+    if (meta.cycleSettleTurns > 0) {
+      now.appendChild(el("p", {
+        cls: "v3-hist-settle",
+        text: "过渡期：剩余 " + meta.cycleSettleTurns + " 回合，稳定度与人口仍在缓慢回稳。",
+      }));
+    }
+    const chains = (view.events?.history ?? []).filter(
+      (item) => item.chainStage > 1 && item.year >= meta.cycleStartedYear,
+    );
+    if (chains.length > 0) {
+      now.appendChild(el("p", { cls: "v3-hist-sub", text: "本轮事件链 / CHAINS" }));
+      const chainList = el("div", { cls: "v3-hist-chains" });
+      for (const item of chains.slice(0, 5)) {
+        chainList.appendChild(el("span", { text: "第 " + item.chainStage + " 幕 · " + item.title + "（" + Math.round(item.year) + " 年）" }));
+      }
+      now.appendChild(chainList);
+    }
+    histBody.appendChild(now);
+
+    if (meta.cycleRecords.length === 0) {
+      histBody.appendChild(el("p", { cls: "v3-record-effects", text: "这是第一轮文明，尚无结算记录。" }));
+      return;
+    }
+    const list = el("div", { cls: "v3-hist-list" });
+    for (const record of meta.cycleRecords) {
+      const row = el("div", { cls: "v3-hist-row" });
+      row.appendChild(el("span", { cls: "v3-hist-idx", text: "第 " + record.index + " 轮" }));
+      const main = el("div", { cls: "v3-hist-main" });
+      main.appendChild(el("b", {
+        text: Math.round(record.startedYear) + " 年 → " + Math.round(record.endedYear) + " 年",
+      }));
+      main.appendChild(el("span", {
+        text: "存续 " + Math.round(record.survivedYears) + " 年（目标 " + Math.round(record.targetYears) + " 年）· " + record.endReason
+          + (record.grade ? " · 评级 " + record.grade + "（" + (record.points ?? 0) + " 分）" : ""),
+      }));
+      const inRange = (view.events?.history ?? []).filter(
+        (item) => item.chainStage > 1 && item.year >= record.startedYear && item.year <= record.endedYear,
+      );
+      if (inRange.length > 0) {
+        main.appendChild(el("span", {
+          cls: "v3-hist-chainline",
+          text: "链：" + inRange.slice(0, 3).map((item) => item.title).join(" → "),
+        }));
+      }
+      row.appendChild(main);
+      list.appendChild(row);
+    }
+    histBody.appendChild(list);
+  }
+
+  function openCycleHistory(): void {
+    if (loading) return;
+    renderCycleHistory();
+    showOverlay(histModal);
+    histBody.scrollTop = 0;
+  }
+  function closeCycleHistory(): void {
+    hideOverlay(histModal);
+  }
+  on(leftTimeline, "click", openCycleHistory);
+  on(histBackdrop, "click", closeCycleHistory);
+  on(histClose, "click", closeCycleHistory);
+
   /* ---------------- fullscreen chronicle ---------------- */
   const fullPage = el("section", { cls: "v3-fullpage tri-hidden", attrs: { "aria-label": "完整编年史" } });
   const fullHead = el("header", { cls: "v3-full-head" });
@@ -1337,9 +1925,31 @@ export function createGameV3(shell: GameShell): GameV3Handle {
   on(fullClose, "click", closeChronicleFull);
   const onFullKey = (event: KeyboardEvent): void => {
     if (event.key !== "Escape") return;
+    /* 换代演出：Esc 先跳到终幕，再按一次关闭。 */
+    if (fallPlaying) {
+      event.preventDefault();
+      if (fallModal.dataset.stage !== "6") skipCycleFall();
+      else closeCycleFall();
+      return;
+    }
     if (!dataModal.classList.contains("tri-hidden")) {
       event.preventDefault();
       closeDataModal();
+      return;
+    }
+    if (!histModal.classList.contains("tri-hidden")) {
+      event.preventDefault();
+      closeCycleHistory();
+      return;
+    }
+    if (!cycleModal.classList.contains("tri-hidden")) {
+      event.preventDefault();
+      closeCycleReport();
+      return;
+    }
+    if (!recordModal.classList.contains("tri-hidden")) {
+      event.preventDefault();
+      closeEventRecord();
       return;
     }
     if (!eventModal.classList.contains("tri-hidden")) {
@@ -1401,6 +2011,11 @@ export function createGameV3(shell: GameShell): GameV3Handle {
   const applyScale = (): void => {
     const w = root.clientWidth || (typeof window !== "undefined" ? window.innerWidth : 1600);
     const h = root.clientHeight || (typeof window !== "undefined" ? window.innerHeight : 900);
+    /* 手机 / 平板横屏：高度不够放 1600×900 的完整表盘，
+       改为「隐藏侧栏 + 放大表盘」的紧凑模式（左右会裁掉侧栏区域）。 */
+    const compact = h <= 560 || (h <= 840 && w <= 1280);
+    root.classList.toggle("is-compact-landscape", compact);
+    /* 始终按 1600×900 完整装入，避免裁切；紧凑模式只负责隐藏侧栏。 */
     const scale = Math.min(w / 1600, h / 900);
     stage.style.setProperty("--v3-scale", String(Math.max(0.2, Math.min(2.4, scale))));
   };
@@ -1419,28 +2034,44 @@ export function createGameV3(shell: GameShell): GameV3Handle {
     setText(dialHint, meta.paused ? "已暂停 · 点击表盘继续" : "点击表盘 · 读取数据后暂停");
     pauseBadge.classList.toggle("tri-hidden", !meta.paused);
     setText(datumRefs.round.value, String(meta.turn).padStart(2, "0"));
-    setText(datumRefs.round.sub, "第 " + meta.turn + " 回合");
+    setText(datumRefs.round.sub, meta.turn + " 回合");
     setText(datumRefs.era.value, "E" + meta.era);
     setText(datumRefs.era.sub, view.civ.era.name);
     setText(datumRefs.year.value, fmt(Math.round(meta.calendarYear)));
-    setText(datumRefs.year.sub, "公元后 " + Math.round(meta.calendarYear) + " 年");
+    setText(datumRefs.year.sub, Math.round(meta.calendarYear) + " 年");
     setText(datumRefs.stability.value, fmt(Math.round(view.civ.stability.value)));
     setText(datumRefs.stability.sub, view.civ.stability.label);
     const food = view.resources.find((r) => r.id === "food");
     setText(datumRefs.food.value, food ? fmt(Math.round(food.amount)) : "—");
-    setText(datumRefs.food.sub, food ? "可支撑 " + fmt(food.amount / Math.max(1, food.consumed || 1), 1) + " 年" : "储备");
+    setText(datumRefs.food.sub, food ? "≈ " + fmt(food.amount / Math.max(1, food.consumed || 1), 1) + " 年" : "储备");
     const population = view.civ.population.total;
     setText(datumRefs.population.value, population >= 10000 ? fmt(population / 10000, 2) + "万" : fmt(Math.round(population)));
-    setText(datumRefs.population.sub, "较上年 " + (view.civ.population.growthPerYear >= 0 ? "+" : "") + fmt((view.civ.population.growthPerYear / Math.max(1, population)) * 100, 1) + "%");
+    setText(datumRefs.population.sub, (view.civ.population.growthPerYear >= 0 ? "+" : "") + fmt((view.civ.population.growthPerYear / Math.max(1, population)) * 100, 1) + "% / 年");
     const unlocked = view.resources.filter((r) => !r.locked);
     const avg = unlocked.length === 0 ? 0 : unlocked.reduce((sum, r) => sum + r.ratio, 0) / unlocked.length;
     setText(datumRefs.resource.value, fmt(Math.round(avg * 100)) + "%");
-    setText(datumRefs.resource.sub, "相对值 · " + unlocked.length + " 类");
+    setText(datumRefs.resource.sub, "均值 · " + unlocked.length + " 类");
 
-    const chaotic = view.environment.tempC < -15 || view.environment.tempC > 55;
+    /* 与玩法层共用同一阈值，保证标签和经济结算永远一致。 */
+    const chaotic =
+      view.environment.tempC < ERA_CHAOTIC_TEMP_LOW || view.environment.tempC > ERA_CHAOTIC_TEMP_HIGH;
     setText(eraText, chaotic ? "乱纪元" : "恒纪元");
     setText(eraEn, chaotic ? "CHAOTIC ERA" : "STABLE ERA");
     eraChip.classList.toggle("is-chaotic", chaotic);
+
+    /* 移动端表盘中心：当前纪元 / 星历 / 运行状态。 */
+    setText(mdMeta, "E" + meta.era + " · 星历 " + Math.round(meta.calendarYear) + " 年");
+    setText(mdState, meta.paused ? "已暂停" : "运行中");
+    mdDisc.classList.toggle("is-paused", meta.paused);
+    /* 让倍率可被玩家看见，而不是只有标签。 */
+    const eraFx = eraMultipliers(view.environment.tempC);
+    eraChip.title =
+      (chaotic ? "乱纪元" : "恒纪元") +
+      "：食物 ×" + eraFx.food.toFixed(2) +
+      " · 能源需求 ×" + eraFx.energyDemand.toFixed(2) +
+      " · 科研 ×" + eraFx.research.toFixed(2) +
+      " · 建造 ×" + eraFx.construction.toFixed(2) +
+      " · 稳定度 " + (eraFx.stability >= 0 ? "-" : "+") + Math.abs(eraFx.stability).toFixed(1) + "/回合";
 
     const entries = deriveChronicleFromView(view);
     chronicleEntries = entries;
@@ -1461,6 +2092,30 @@ export function createGameV3(shell: GameShell): GameV3Handle {
       btn.classList.toggle("is-active", !meta.paused && index === meta.speedIndex);
     }
     setText(mastFile, "档案编号 TRS-EC-" + String(1000 + meta.turn).slice(-4));
+
+    /* 数据详情打开时是快照：这里做 1 秒节流的局部重绘，并保留滚动位置。 */
+    if (!dataModal.classList.contains("tri-hidden") && !loading) {
+      const stamp = typeof performance !== "undefined" ? performance.now() : Date.now();
+      if (stamp - lastDataRenderAt > 1000) {
+        lastDataRenderAt = stamp;
+        const top = dataBody.scrollTop;
+        renderDataModal();
+        dataBody.scrollTop = top;
+      }
+    }
+
+    /* 文明结算：轮次增加时弹出报告。首次同步只记录基线，避免读档就弹窗。 */
+    if (lastCycleIndex < 0) {
+      lastCycleIndex = view.meta.cycleIndex;
+    } else if (view.meta.cycleIndex > lastCycleIndex) {
+      lastCycleIndex = view.meta.cycleIndex;
+      const latest = view.meta.cycleRecords[0];
+      if (latest) {
+        /* 有毁灭原因 → 播分阶段演出；旧存档无原因 → 退回结算报告。 */
+        if (latest.causeTitle) playCycleFall(latest, view.meta);
+        else openCycleReport(latest, view.meta);
+      }
+    }
   }
 
   function destroy(): void {
@@ -1469,6 +2124,7 @@ export function createGameV3(shell: GameShell): GameV3Handle {
     if (loadRaf) window.cancelAnimationFrame(loadRaf);
     if (loadFinishTimer) window.clearTimeout(loadFinishTimer);
     for (const timer of overlayTimers) window.clearTimeout(timer);
+    clearFallTimers();
     root.remove();
   }
 

@@ -19,6 +19,7 @@
 import { BASE_RESOURCE_CAPACITY, RESOURCE_DEFS, RESOURCE_IDS, resourceName } from "../civilization/resources";
 import { gainResource, workforceFor } from "../civilization/state";
 import { TURN_YEARS } from "../core/constants";
+import { eventIntervalTurns, yearsToTurns } from "../core/timeline";
 import { clamp } from "../core/math";
 import { hashString, Rng } from "../core/rng";
 import type {
@@ -41,6 +42,7 @@ import type {
   TechState,
 } from "../core/types";
 import { EVENT_DEFS, TAG_LABELS, getEventDef } from "./definitions";
+import type { PoliticsBuff, PoliticsBuffSeed } from "../core/types";
 import { rollEventEffects } from "./outcome-ranges";
 
 /** 事件链排期条目：followUps 的延迟落地。 */
@@ -55,6 +57,17 @@ export interface ScheduledEvent {
   fromEventId: string;
   /** 目标事件标题（用于 UI / 日志）。 */
   label: string;
+  /** 事件链根事件 id。 */
+  chainId: string;
+  /** 目标事件在链中的幕次（根事件为 1，后续 +1）。 */
+  stage: number;
+}
+
+/** 事件链身份：在 pending / 历史 / 排期之间传递。 */
+export interface ChainLink {
+  chainId?: string;
+  stage?: number;
+  fromEventId?: string;
 }
 
 /**
@@ -69,6 +82,8 @@ declare module "../core/types" {
     chainQueue?: ScheduledEvent[];
     /** 概率修正已经衰减到的回合。 */
     modifierTurn?: number;
+    /** 图鉴统计：`defId:choiceId` → 选择次数。旧存档缺失时按空对象处理。 */
+    choiceCounts?: Record<string, number>;
   }
 }
 
@@ -140,13 +155,13 @@ export interface AppliedEventEffects {
 /** 同时最多 1 个待处理事件。 */
 export const MAX_PENDING_EVENTS = 1;
 /**
- * 抽签间隔（回合）。1x 速度 = 0.5 模拟年/回合 ÷ 0.25 模拟年/秒 = 2 秒/回合，
- * 因此 44–48 回合 ≈ 88–96 秒，达到“大约 90 秒一次”的目标。
+ * 抽签间隔（回合）。Phase 3 改为「年主轴」：目标约每 3 年一次，
+ * 由 core/timeline 统一换算（含难度/时代修正），这里只留区间常量供测试与展示。
  */
-export const EVENT_INTERVAL_MIN = 44;
-export const EVENT_INTERVAL_MAX = 48;
-/** 开局到第一次事件的回合数下限（约 72–78 秒到第一次扰动）。 */
-export const FIRST_EVENT_TURN_MIN = 36;
+export const EVENT_INTERVAL_MIN = eventIntervalTurns("normal", 1);
+export const EVENT_INTERVAL_MAX = EVENT_INTERVAL_MIN + 2;
+/** 开局到第一次事件：约 6 年（12–15 回合），玩家先完成第一轮观测与建设。 */
+export const FIRST_EVENT_TURN_MIN = yearsToTurns(6);
 /** 玩家做出抉择后，等待多少真实秒才送达量化结算报告。 */
 export const EVENT_OUTCOME_DELAY_SECONDS = 30;
 /** tag 权重修正每回合衰减系数。 */
@@ -467,6 +482,8 @@ export function eventCandidates(state: EventState, ctx: EventContext): EventCand
   if (!state || !ctx || !ctx.civ) return [];
   const out: EventCandidate[] = [];
   for (const def of EVENT_DEFS) {
+    /* 政治事件走独立节拍（2 倍间隔），不进入随机池。 */
+    if (def.tags.includes("politics")) continue;
     if (!eventAvailable(def, state, ctx).ok) continue;
     out.push({ def, ...weightParts(state, def, ctx) });
   }
@@ -474,17 +491,16 @@ export function eventCandidates(state: EventState, ctx: EventContext): EventCand
   return out;
 }
 
-/** 难度 / 时代对抽签间隔的修正。 */
+/**
+ * 抽签间隔：以「年」为目标（约 3 年），换算成回合后叠加 0–1 回合抖动。
+ * 难度 / 时代修正已包含在 eventIntervalTurns 内，避免两处各算一套。
+ */
 function rollInterval(state: EventState, ctx: EventContext, turn: number): number {
   const difficulty = ctx.difficulty ?? "normal";
-  const difficultyAdj =
-    difficulty === "easy" ? 2 : difficulty === "hard" ? -2 : difficulty === "nightmare" ? -3 : 0;
   const era = resolveEra(ctx);
-  const eraAdj = era >= 4 ? -2 : era >= 2 ? -1 : 0;
   const rng = new Rng(hashString(seedOf(state) + "|interval|" + turn + "|" + state.triggeredTotal));
-  const span = EVENT_INTERVAL_MAX - EVENT_INTERVAL_MIN;
-  const base = EVENT_INTERVAL_MIN + rng.int(0, span);
-  return clamp(base + difficultyAdj + eraAdj, EVENT_INTERVAL_MIN - 6, EVENT_INTERVAL_MAX + 4);
+  const base = eventIntervalTurns(difficulty, era);
+  return clamp(base + rng.int(0, 1), 2, EVENT_INTERVAL_MAX + 2);
 }
 
 /* ------------------------------------------------------------------ *
@@ -533,17 +549,27 @@ function noteTriggered(state: EventState, def: GameEventDef): void {
   state.lastEventIds = memory.slice(-LAST_EVENT_MEMORY);
 }
 
-function makePending(def: GameEventDef, turn: number, ctx: EventContext, context: string): PendingEventState {
+function makePending(
+  def: GameEventDef,
+  turn: number,
+  ctx: EventContext,
+  context: string,
+  link?: ChainLink,
+): PendingEventState {
   const era = resolveEra(ctx);
   const stability = Math.round(finite(ctx.civ?.stability, 0));
   const population = Math.round(finite(ctx.civ?.population, 0));
   const detail =
     "第 " + (turn + 1) + " 回合 · 第 " + era + " 时代 · 稳定度 " + stability + " · 人口 " + population;
+  const stage = link?.stage ?? 1;
   return {
     defId: def.id,
     triggerTurn: turn,
     triggerYear: yearOf(ctx),
-    context: detail + (context ? " · " + context : ""),
+    context: detail + (context ? " · " + context : "") + (stage > 1 ? " · 事件链第 " + stage + " 幕" : ""),
+    chainId: link?.chainId,
+    stage,
+    fromEventId: link?.fromEventId,
   };
 }
 
@@ -571,7 +597,11 @@ export function maybeTriggerEvent(state: EventState, ctx: EventContext): Pending
       const def = getEventDef(entry.eventId);
       if (!def) continue;
       if (!eventAvailable(def, state, ctx).ok) continue;
-      const pending = makePending(def, turn, ctx, "事件链 · " + entry.label);
+      const pending = makePending(def, turn, ctx, "事件链 · " + entry.label, {
+        chainId: entry.chainId,
+        stage: entry.stage,
+        fromEventId: entry.fromEventId,
+      });
       state.pending = [pending];
       state.nextRollTurn = turn + rollInterval(state, ctx, turn);
       noteTriggered(state, def);
@@ -1011,6 +1041,7 @@ function pickFollowUp(
   def: GameEventDef,
   ctx: EventContext,
   turn: number,
+  parent?: ChainLink,
 ): ScheduledEvent | null {
   const options = (def.followUps ?? []).filter((item: EventFollowUpDef) => {
     if (!item || typeof item.eventId !== "string") return false;
@@ -1033,12 +1064,16 @@ function pickFollowUp(
   const declared = target.delayTurns != null && Number.isFinite(target.delayTurns) ? target.delayTurns : 2;
   const delay = clamp(Math.round(declared), 1, 4);
   const targetDef = getEventDef(target.eventId);
+  const chainId = parent?.chainId && parent.chainId.length > 0 ? parent.chainId : def.id;
+  const stage = Math.max(1, parent?.stage ?? 1) + 1;
   const entry: ScheduledEvent = {
     eventId: target.eventId,
     dueTurn: turn + delay,
     weight: Number.isFinite(target.weight) && target.weight > 0 ? target.weight : 1,
     fromEventId: def.id,
     label: targetDef ? targetDef.title : target.eventId,
+    chainId,
+    stage,
   };
   const queue = queueOf(state);
   queue.push(entry);
@@ -1095,6 +1130,11 @@ export function resolveEventChoice(state: EventState, choiceId: string, ctx: Eve
   const applied = applyEventEffects(state, def, { ...choice, effects: rolled }, ctx);
 
   const year = yearOf(ctx);
+  const link: ChainLink = {
+    chainId: pending.chainId ?? def.id,
+    stage: Math.max(1, pending.stage ?? 1),
+    fromEventId: pending.fromEventId,
+  };
   const entry: EventHistoryEntry = {
     id: Math.max(1, Math.floor(finite(state.nextHistoryId, 1))),
     defId: def.id,
@@ -1107,7 +1147,13 @@ export function resolveEventChoice(state: EventState, choiceId: string, ctx: Eve
     outcome: choice.outcome,
     illustration: def.illustration,
     effectsSummary: applied.summary,
+    chainId: link.chainId,
+    stage: link.stage,
   };
+  /* 图鉴统计：记录玩家在这条事件上走过哪些分支。 */
+  if (!state.choiceCounts || typeof state.choiceCounts !== "object") state.choiceCounts = {};
+  const choiceKey = def.id + ":" + choice.id;
+  state.choiceCounts[choiceKey] = (state.choiceCounts[choiceKey] ?? 0) + 1;
   state.nextHistoryId = entry.id + 1;
   state.history.push(entry);
   if (state.history.length > HISTORY_LIMIT) state.history.splice(0, state.history.length - HISTORY_LIMIT);
@@ -1119,7 +1165,17 @@ export function resolveEventChoice(state: EventState, choiceId: string, ctx: Eve
     state.cooldowns[def.id] = Math.max(state.cooldowns[def.id] ?? 0, turn + cooldownTurns);
   }
 
-  const followUp = pickFollowUp(state, def, ctx, turn);
+  /* 政治事件：选择后写入长期 buff（不直接给资源）。 */
+  const buffSeed = (choice as { politicsBuff?: PoliticsBuffSeed }).politicsBuff;
+  if (buffSeed && ctx.politics) {
+    const pol = ctx.politics as unknown as { buffs?: PoliticsBuff[] };
+    pol.buffs = pol.buffs ?? [];
+    const existing = pol.buffs.find((b) => b.id === buffSeed.id);
+    if (existing) existing.yearsLeft = Math.max(existing.yearsLeft, buffSeed.years);
+    else pol.buffs.push({ ...buffSeed, yearsLeft: buffSeed.years });
+  }
+
+  const followUp = pickFollowUp(state, def, ctx, turn, link);
   // 选择后 30 真实秒送达结算报告；在此期间不再抽新事件，但模拟继续运行。
   const elapsed = finite(ctx.elapsedRealSeconds ?? 0, 0);
   state.pendingOutcome = {

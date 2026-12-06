@@ -386,11 +386,12 @@ class CanvasSceneRenderer implements SceneRenderer {
     return best;
   }
 
-  /** 双击：聚焦当前选中天体，无选中则复位视野。 */
-  private focusSelection(): void {
+  /** 聚焦指定天体（省略时用当前选中项），推近到近景；无目标则复位视野。 */
+  focusSelection(target?: SceneSelection): void {
+    if (this.disposed) return;
     const scene = this.lastScene;
     if (!scene) return;
-    const sel = scene.selection;
+    const sel = target === undefined ? scene.selection : target;
     if (sel === "planet" && scene.planet) {
       this.camera.focusOn(planeX(scene.planet.pos), planeY(scene.planet.pos));
       this.camera.zoomBy(2.4);
@@ -588,6 +589,9 @@ export function createNoopRenderer(): SceneRenderer {
       /* no-op */
     },
     resetView(): void {
+      /* no-op */
+    },
+    focusSelection(): void {
       /* no-op */
     },
   };

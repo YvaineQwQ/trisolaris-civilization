@@ -61,6 +61,8 @@ export function createModals(shell: GameShell): ModalsHandle {
   let current: { kind: ModalKind; instance: ModalInstance } | null = null;
   let closing = false;
   let closeTimer: number | null = null;
+  /** 关闭动画期间用户点了另一个页面：等 teardown 完成后直接切过去，避免“没反应”。 */
+  let pending: ModalKind | null = null;
   const offBackdrop = on(backdrop, "click", () => close());
 
   function teardown(): void {
@@ -88,7 +90,11 @@ export function createModals(shell: GameShell): ModalsHandle {
   }
 
   function open(kind: ModalKind): void {
-    if (closing) return;
+    if (closing) {
+      /* 点的是正在关闭的同一页 = 取消切换；否则排队，动画结束后切过去。 */
+      pending = current?.kind === kind ? null : kind;
+      return;
+    }
     if (current && current.kind === kind) {
       close();
       return;
@@ -97,6 +103,7 @@ export function createModals(shell: GameShell): ModalsHandle {
       window.clearTimeout(closeTimer);
       closeTimer = null;
     }
+    pending = null;
     if (current) teardown();
     shell.state.modal = kind;
     const meta = TITLES[kind];
@@ -133,7 +140,12 @@ export function createModals(shell: GameShell): ModalsHandle {
     const foot = el("footer", { cls: "tri-modal-foot" });
     foot.appendChild(icon("info", 13));
     foot.appendChild(el("span", { text: "Esc 关闭 · 所有操作直接作用于模拟状态" }));
-    dialog.append(head, body, foot);
+    /* 档案页眉：让所有子页面共享同一套“理事会档案”抬头。事件类页面自带装帧，不插入。 */
+    if (kind !== "event" && kind !== "eventResult") {
+      dialog.append(head, dossierBar(kind, meta.title), body, foot);
+    } else {
+      dialog.append(head, body, foot);
+    }
     layer.classList.remove("tri-hidden");
     layer.classList.remove("is-closing", "is-entering");
     void layer.offsetWidth;
@@ -149,7 +161,10 @@ export function createModals(shell: GameShell): ModalsHandle {
       shell.state.modal = null;
       return;
     }
-    if (closing) return;
+    if (closing) {
+      pending = null;
+      return;
+    }
     closing = true;
     shell.state.modal = null;
     layer.classList.remove("is-entering");
@@ -157,6 +172,9 @@ export function createModals(shell: GameShell): ModalsHandle {
     closeTimer = window.setTimeout(() => {
       closeTimer = null;
       teardown();
+      const next = pending;
+      pending = null;
+      if (next) open(next);
     }, 190);
   }
 
@@ -175,6 +193,7 @@ export function createModals(shell: GameShell): ModalsHandle {
     },
     destroy() {
       offBackdrop();
+      pending = null;
       if (closeTimer) {
         window.clearTimeout(closeTimer);
         closeTimer = null;
@@ -187,4 +206,18 @@ export function createModals(shell: GameShell): ModalsHandle {
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** 子页面统一档案抬头（编号由 ModalKind 在 TITLES 中的次序导出，保持稳定）。 */
+function dossierBar(kind: ModalKind, title: string): HTMLElement {
+  const bar = el("div", { cls: "tri-modal-dossier", attrs: { "aria-hidden": "true" } });
+  const order = Object.keys(TITLES).indexOf(kind);
+  const serial = "TRS-EC-" + String(1000 + (order + 1) * 7).padStart(4, "0");
+  bar.append(
+    el("span", { text: "DOSSIER · 档案" }),
+    el("span", { text: title }),
+    el("span", { text: serial }),
+    el("span", { text: "已解密 / DECLASSIFIED" }),
+  );
+  return bar;
 }

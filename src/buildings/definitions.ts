@@ -262,7 +262,9 @@ export const BUILDING_DEFS: BuildingDefEx[] = [
     category: "industry",
     description: "矿井、初级冶炉与矿石分选场：既开采矿物，也完成最早的金属冶炼。",
     icon: "mineral",
-    cost: { minerals: 260, metals: 70 },
+    /* 第一座矿场不能要金属：初始金属为 0，也没有别的金属来源，
+       否则「要金属才能建金属厂」会形成死锁。用更多矿物替代。 */
+    cost: { minerals: 340 },
     buildTurns: 4,
     maintenance: { food: 12 },
     workers: 70,
@@ -272,7 +274,8 @@ export const BUILDING_DEFS: BuildingDefEx[] = [
     tier: 2,
     upgradeGroup: "industry",
     upgradeTo: "steelMill",
-    upgradeCost: { minerals: 160, metals: 45 },
+    /* 升级同样不要金属：首座矿场是金属的唯一入口，升级不能反向锁死。 */
+    upgradeCost: { minerals: 260 },
     upgradeTurns: 4,
     outdatedMultiplier: 0.6,
     effects: { production: { minerals: 220, metals: 60 } },

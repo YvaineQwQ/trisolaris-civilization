@@ -1386,6 +1386,65 @@ function mainFactionName(minister: MinisterState): string {
 }
 
 /** 任命候选人到其所属部门：扣资本、就位、初始化关系、派系反响、写日志。 */
+/**
+ * Phase 3：文明结算后整体换血。
+ * 六部门部长全部更换、关系网按新班底重建、候选池清空重生成；
+ * 政治资本与派系影响力保留（属于"制度遗产"），不在此处惩罚玩家。
+ */
+export function replaceAllMinisters(state: PoliticsState, year: number, turn: number): MinisterState[] {
+  sanitizePoliticsState(state);
+  const y = normalizeYear(year);
+  const t = normalizeTurn(turn);
+  const rng = rngForState(state, "cycle-replace:" + t, t);
+  const used = collectUsedNames(state);
+
+  const ministers = {} as Record<DepartmentId, MinisterState | null>;
+  const fresh: MinisterState[] = [];
+  for (const dept of DEPARTMENT_ORDER) {
+    const id = Math.max(1, clampInt(state.nextId, 1, Number.MAX_SAFE_INTEGER, 1));
+    state.nextId = id + 1;
+    const minister = generateMinister(rng, id, dept, used);
+    minister.appointedYear = y;
+    ministers[dept] = minister;
+    fresh.push(minister);
+    used.add(minister.name);
+  }
+  state.ministers = ministers;
+
+  state.relations = {};
+  for (let i = 0; i < fresh.length; i++) {
+    for (let j = i + 1; j < fresh.length; j++) {
+      state.relations[relationKey(fresh[i].id, fresh[j].id)] = rollInitialRelation(rng, fresh[i], fresh[j]);
+    }
+  }
+
+  /* 候选池同样换血：旧候选人属于上一代文明，全部作废。 */
+  state.candidates = [];
+  for (let i = 0; i < POLITICS_CONFIG.initialCandidateCount; i += 1) {
+    const dept = rng.pick(DEPARTMENT_ORDER);
+    const id = Math.max(1, clampInt(state.nextId, 1, Number.MAX_SAFE_INTEGER, 1));
+    state.nextId = id + 1;
+    const candidate = generateMinister(rng, id, dept, used);
+    candidate.appointedYear = y;
+    state.candidates.push(candidate);
+    used.add(candidate.name);
+  }
+  trimCandidates(state);
+  ensureCandidateCoverage(state, rngForState(state, "coverage", t));
+
+  pushPoliticsLog(
+    state,
+    {
+      kind: "appoint",
+      message: "文明换代：六部门部长全部更换，新内阁接手纪元存续理事会。",
+      severity: "success",
+    },
+    y,
+    t,
+  );
+  return fresh;
+}
+
 export function appointMinister(
   state: PoliticsState,
   candidateId: string,
@@ -1848,3 +1907,26 @@ export function politicsTurn(
 }
 
 
+
+/* ------------------------------------------------------------------ *
+ *  政治事件：长期 buff
+ * ------------------------------------------------------------------ */
+export function politicsBuffEffects(politics: { buffs?: { effects?: { stability?: number; research?: number; construction?: number } }[] } | null | undefined): {
+  stability: number;
+  research: number;
+  construction: number;
+} {
+  const out = { stability: 0, research: 1, construction: 1 };
+  for (const buff of politics?.buffs ?? []) {
+    out.stability += buff.effects?.stability ?? 0;
+    out.research *= buff.effects?.research ?? 1;
+    out.construction *= buff.effects?.construction ?? 1;
+  }
+  return out;
+}
+
+export function tickPoliticsBuffs(politics: { buffs?: { yearsLeft: number }[] } | null | undefined, years: number): void {
+  if (!politics?.buffs?.length || !Number.isFinite(years) || years <= 0) return;
+  for (const buff of politics.buffs) buff.yearsLeft -= years;
+  politics.buffs = politics.buffs.filter((buff) => buff.yearsLeft > 0.001);
+}

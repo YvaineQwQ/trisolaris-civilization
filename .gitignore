@@ -4,3 +4,9 @@ artifacts/
 .vite/
 *.log
 dev-server.log
+
+# 本地工具 / 预览产物 / 发布包（体积大，不入库）
+.codebuddy/
+.shots/
+dist-next/
+release/

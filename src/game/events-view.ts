@@ -3,11 +3,13 @@
  */
 import type { EventEffectForecast, EventState, GameState } from "../core/types";
 import {
-  EVENT_CATEGORY_NAMES, eventModifiersView, forecastEventEffects, getActiveEvent, isChoiceAvailable,
+  EVENT_CATEGORY_NAMES, eventModifiersView, forecastEventEffects, getActiveEvent, getEventDef,
+  isChoiceAvailable, scheduledEventsView,
 } from "../events";
 import { forecastEffectBands } from "../events/outcome-ranges";
 import type {
-  ActiveEventView, EventEffectView, EventHistoryView, EventOutcomeView, EventsView,
+  ActiveEventView, EventChainView, EventCodexEntryView, EventEffectView, EventHistoryView,
+  EventOutcomeView, EventsView,
 } from "./viewTypes";
 
 function effectView(effect: EventEffectForecast): EventEffectView {
@@ -94,6 +96,8 @@ function activeEventView(state: GameState): ActiveEventView | null {
     flavor: def.flavor ?? null,
     triggerYear: state.meta.calendarStartYear + state.yearsElapsed,
     context: eventState.pending[0]?.context ?? "",
+    chainId: eventState.pending[0]?.chainId ?? null,
+    chainStage: Math.max(1, eventState.pending[0]?.stage ?? 1),
     choices: def.choices.map((choice) => {
       const check = isChoiceAvailable(choice, ctx, eventState);
       const bands = forecastEffectBands(choice.effects, ctx, eventState, def.category, forecastEventEffects);
@@ -130,21 +134,102 @@ function outcomeView(state: GameState): EventOutcomeView | null {
   };
 }
 
+/** 图鉴统计：见过次数来自 seenCounts，分支来自 choiceCounts（旧存档缺失时为空）。 */
+function codexView(eventState: EventState | null | undefined): EventCodexEntryView[] {
+  if (!eventState) return [];
+  const seen = eventState.seenCounts ?? {};
+  const counts = eventState.choiceCounts ?? {};
+  const byDef = new Map<string, { chosen: number; labels: Set<string> }>();
+  for (const key of Object.keys(counts)) {
+    const sep = key.indexOf(":");
+    if (sep <= 0) continue;
+    const defId = key.slice(0, sep);
+    const choiceId = key.slice(sep + 1);
+    const times = counts[key];
+    if (!Number.isFinite(times) || times <= 0) continue;
+    const def = getEventDef(defId);
+    const label = def?.choices.find((choice) => choice.id === choiceId)?.label ?? choiceId;
+    const slot = byDef.get(defId) ?? { chosen: 0, labels: new Set<string>() };
+    slot.chosen += times;
+    slot.labels.add(label);
+    byDef.set(defId, slot);
+  }
+  /* 见过次数：seenCounts 只统计"抽中"，历史还包含链后续，两者取较大值更准确。 */
+  const historyCounts: Record<string, number> = {};
+  for (const entry of eventState.history ?? []) {
+    historyCounts[entry.defId] = (historyCounts[entry.defId] ?? 0) + 1;
+  }
+  const ids = new Set<string>([...Object.keys(seen), ...Object.keys(historyCounts), ...byDef.keys()]);
+  const out: EventCodexEntryView[] = [];
+  for (const id of ids) {
+    const def = getEventDef(id);
+    if (!def) continue;
+    const slot = byDef.get(id);
+    out.push({
+      defId: id,
+      title: def.title,
+      seen: Math.max(Math.round(seen[id] ?? 0), historyCounts[id] ?? 0),
+      chosen: slot?.chosen ?? 0,
+      branches: slot?.labels.size ?? 0,
+      branchLabels: slot ? Array.from(slot.labels) : [],
+    });
+  }
+  out.sort((a, b) => b.seen - a.seen || a.title.localeCompare(b.title));
+  return out;
+}
+
+/** 链档案：把同一 chainId 的历史条目按幕次收拢；单条独立事件不算链。 */
+function chainsView(history: EventHistoryView[]): EventChainView[] {
+  const groups = new Map<string, EventHistoryView[]>();
+  for (const entry of history) {
+    if (!entry.chainId) continue;
+    const list = groups.get(entry.chainId) ?? [];
+    list.push(entry);
+    groups.set(entry.chainId, list);
+  }
+  const out: EventChainView[] = [];
+  for (const [chainId, list] of groups) {
+    const multi = list.length > 1 || list.some((entry) => entry.chainStage > 1);
+    if (!multi) continue;
+    const stages = list
+      .slice()
+      .sort((a, b) => a.chainStage - b.chainStage)
+      .map((entry) => ({
+        stage: entry.chainStage,
+        title: entry.title,
+        year: entry.year,
+        choiceLabel: entry.choiceLabel,
+      }));
+    out.push({
+      chainId,
+      title: stages[0]?.title ?? chainId,
+      stages,
+      lastYear: Math.max(...list.map((entry) => entry.year)),
+    });
+  }
+  out.sort((a, b) => b.lastYear - a.lastYear);
+  return out;
+}
+
 export function eventsView(state: GameState): EventsView {
   const eventState: EventState | undefined = state.events;
   const history: EventHistoryView[] = (eventState?.history ?? [])
-    .slice(-30)
+    .slice(-60)
     .reverse()
     .map((entry) => ({
       id: entry.id,
       defId: entry.defId,
       title: entry.title,
       category: entry.category,
+      categoryName: EVENT_CATEGORY_NAMES[entry.category] ?? entry.category,
       turn: entry.turn,
       year: entry.year,
       choiceLabel: entry.choiceLabel,
       outcome: entry.outcome,
+      effectsSummary: entry.effectsSummary ?? "",
       illustration: entry.illustration,
+      chainId: entry.chainId ?? null,
+      chainStage: Math.max(1, entry.stage ?? 1),
     }));
   const lastTitle = history.length > 0 ? history[0].title : null;
   const pending = eventState?.pendingOutcome ?? null;
@@ -161,6 +246,12 @@ export function eventsView(state: GameState): EventsView {
       : null,
     outcomeReport: outcomeView(state),
     history,
+    codex: codexView(eventState),
+    chains: chainsView(history),
+    upcomingChains: scheduledEventsView(eventState)
+      .slice()
+      .sort((a, b) => a.dueTurn - b.dueTurn)
+      .map((entry) => ({ label: entry.label, dueTurn: entry.dueTurn, stage: entry.stage })),
     modifiers: (eventModifiersView(eventState) ?? []).map((m) => ({
       label: m.label,
       multiplier: Math.round(m.multiplier * 100) / 100,

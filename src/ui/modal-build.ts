@@ -5,6 +5,7 @@ import { append, clear, delegate, el, KeyedList, q, setClass, setText } from "./
 import { icon } from "./icons";
 import { meterBar } from "./charts";
 import { int, num } from "./format";
+import { TURN_YEARS } from "../core/constants";
 import { emptyBox, resourceIconName } from "./widgets";
 import {
   ERA_COUNT,
@@ -421,7 +422,10 @@ function patchQueueRow(node: HTMLElement, job: QueueView): void {
   }
   node.title = info.detail;
   setText(q(node, ".tri-build-queue-name"), job.name);
-  setText(q(node, ".tri-build-queue-turns"), "剩余 " + job.turnsLeft + " / " + job.totalTurns + " 回合");
+  setText(
+    q(node, ".tri-build-queue-turns"),
+    "剩余 " + job.turnsLeft + " / " + job.totalTurns + " 回合 · 约 " + (job.turnsLeft * TURN_YEARS).toFixed(1) + " 年",
+  );
   const meter = q<HTMLElement>(node, ".tri-meter");
   if (meter) {
     meter.dataset.tone = "warn";

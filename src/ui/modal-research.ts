@@ -8,6 +8,7 @@ import type {
   DevelopmentCategoryView, DoctrineGroupView, TechBranchView, TechSchoolView, TechView, ViewModel,
 } from "../game/viewTypes";
 import type { ResearchCategory, TechSchool } from "../core/types";
+import { TURN_YEARS } from "../core/constants";
 import type { GameShell, ModalInstance } from "./types";
 import { append, clear, delegate, el, setClass, setText } from "./dom";
 import { icon } from "./icons";
@@ -208,7 +209,12 @@ export function buildResearchModal(shell: GameShell, _close: () => void): ModalI
     const active = el("div", { cls: "tri-v6-active" });
     active.appendChild(el("span", { cls: "tri-v6-activename", text: science.activeTechName ?? "无在研项目" }));
     if (science.activeTechName) {
-      active.appendChild(el("span", { cls: "tri-v6-activemeta", text: "进度 " + pct(science.percent, 0) + " · " + num(science.progress) + " / " + num(science.cost) + " · 预计 " + (science.etaTurns == null ? "—" : science.etaTurns + " 回合") }));
+      active.appendChild(el("span", {
+        cls: "tri-v6-activemeta",
+        text:
+          "进度 " + pct(science.percent, 0) + " · " + num(science.progress) + " / " + num(science.cost) +
+          " · 预计 " + (science.etaTurns == null ? "—" : science.etaTurns + " 回合 ≈ " + (science.etaTurns * TURN_YEARS).toFixed(1) + " 年"),
+      }));
       const cancel = el("button", { cls: "tri-v6-btn tri-v6-btn-ghost", attrs: { type: "button", "data-v6-action": "cancel" } });
       cancel.appendChild(icon("close", 12));
       cancel.appendChild(el("span", { text: "中止" }));

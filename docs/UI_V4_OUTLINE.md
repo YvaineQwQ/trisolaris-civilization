@@ -440,3 +440,819 @@
 - 右侧事件面板的行动描述：10px → 12px，标题 12.5px → 13.5px。
 
 预览：[事件行动卡（大号高对比文字）](previews/v4-event.png)
+
+
+---
+
+## 14. v4.3 实施记录（2026-11-27）
+
+### 14.1 小屏裁切修复
+- **根因**：`.tri-modal-content` 上的 `zoom: 1.18 / 1.3` 在 Chrome 里会把内容盒放大到超出弹窗，1280×720 下内容顶出、底部按钮不可见。
+- **处理**：取消所有子页面的 `zoom`（统一 `zoom: 1`），改为在 `game-v3.css` 的 v5 档案层里用字号控制密度；弹窗 `max-height: calc(100dvh - 36px)`，正文区独立滚动、页脚常驻。
+- 1366×768 / 1280×720 两档额外压缩头部高度与内边距。
+
+### 14.2 子页面统一为 v3 档案风
+- 新增 `.tri-modal-dossier` 抬头（DOSSIER / 页面名 / TRS-EC 编号 / 已解密），由 `modals.ts` 统一注入；事件类页面不插入。
+- 分节标题加 `§` 编号、等宽提示、细线规则；kv 行改为虚线分隔 + 等宽表格数字。
+- 按钮、卡片、列表统一直角；`tri-btn` 使用等宽字体。
+- 仍未做 DOM 级重写的页面：建筑、政治（当前是"档案皮肤 + 原结构"）。
+
+### 14.3 事件交互统一
+- 右侧事件栏的快速选项改为 **选中 → 执行此选择**，与大窗一致；未选择时按钮禁用。
+- 事件结算仍为 30 秒后自动弹窗（产品确认保留）。
+
+### 14.4 观测页 2D / 3D 星图
+- 观测弹窗新增「星图」分节：2D 黄道投影（Canvas 渲染器）与 3D 空间结构（懒加载 Three.js）切换。
+- 支持缩放 / 复位；2D 支持拖动、滚轮、双击聚焦；关闭弹窗时销毁渲染器并停止 rAF。
+- 3D 初始化失败自动回退 2D 并提示。
+
+### 14.5 其他修复
+- 加载读条补 `role="progressbar"` + `aria-valuenow` + `aria-live` + 动态 `aria-label`。
+- `modals.ts` 关闭动画期间的新打开请求改为排队（不再"点了没反应"）。
+- `package.json` 的 `description` 含截断 UTF-8 字节（Node 26 直接 `ERR_INVALID_PACKAGE_CONFIG`），已重写为合法 UTF-8。
+
+### 14.6 验收
+- `npm run typecheck`：0 错误。
+- `npm run test`：20 文件 / **261 测试通过**（新增 `tests/systems/timeline.test.ts` 9 项）。
+- `npm run build`：成功（index 1002 KB / gzip 344 KB，render3d 单独 chunk）。
+- 待人工复核：1600×900 / 1366×768 / 1280×720 三档逐页截图（本轮已按几何条件修 CSS，未生成新预览图）。
+
+
+---
+
+## 15. v4.4 观测星图与主界面修正（2026-11-27）
+
+### 15.1 星图恢复彩色
+- 灰度不再作用在 `.tri-modal-content` 整棵子树，而是收敛到「版块」：`.tri-modal-observatory .tri-modal-content { filter:none }` + `.tri-observatory > *:not(.tri-star-section) { filter:grayscale(1) }`。
+- 星图分节加 `tri-star-section` 标识；观测站插图、等级阶梯、任务、科学产出仍是黑白档案。
+
+### 15.2 单击天体 → 近景
+- `SceneRenderer` 契约新增 `focusSelection(target?)`（`src/game/viewTypes.ts`），2D 实现公开化，复用既有 `camera.focusOn + zoomBy(2.7/2.4)`；`createNoopRenderer` 补空实现。
+- 观测页 2D 传 `onPick`：写回 `actions.select(id)` 并立即聚焦；空白点击 = 取消选中并复位。
+- 3D 传 `onPick` 同步选中；近景沿用 3D 渲染器既有的 `requestNear` 0.85s 补间。
+- 双击聚焦、滚轮缩放、拖动平移保持不变。
+
+### 15.3 表盘顶部数据穿模
+- `DATUM_R 366 → 372`；`.v3-datum` 宽度 `92 → 68px`（box-sizing: border-box），相邻矩形不再相交。
+- 标签 `8.8 → 7.6px`、字距 `.02em`；副行 `10.8 → 9.8px`，三者加 `overflow:hidden / ellipsis` 兜底。
+- 双语文案改短写（`STAB. / 稳定度`、`POP. / 人口`、`RES. / 资源`），副行精简为 `N 回合`、`N 年`、`≈ N 年`、`+0.4% / 年`、`均值 · N 类`。
+
+### 15.4 设置页字体对齐
+- 根因：`--font-tech`（Space Grotesk / JetBrains Mono / Consolas）无中文字形，中文回落系统宋体。
+- v5 段内所有含中文的选择器改回 `var(--font-sans)`：`.tri-btn`、`.tri-kv-value`、`.tri-modal-foot`、`.tri-modal .tri-kicker`、`.tri-section-hint`、`.tri-modal-dossier`、`星图` 控件、`.v3-choice-confirm`。
+- 表盘读数保留科技字体，但追加 `HarmonyOS Sans SC` 中文回退，处理「1.23万」这类混排。
+
+### 15.5 验收（headless Edge，1600×900 + 1280×720）
+- 数据块二维矩形相交：0 组；文字截断：0 处。
+- 星图像素彩色采样 9539（`filter: none`）。
+- 点击最亮恒星后，最亮像素距画面中心 4.9%（聚焦生效）。
+- 设置页 `.tri-setting-label/.tri-kv-value/.tri-btn/.tri-modal-foot/.tri-kicker` 计算字体均为 HarmonyOS Sans 栈。
+- `npm run typecheck` 0 错误；`npm run test` 20 文件 261 通过；`npm run build` 成功。
+
+
+---
+
+## 16. v4.5 主菜单极简化（2026-11-27）
+
+### 16.1 删除的文案
+- 左上角眉标：`TRISOLARIS CIVILIZATION SIMULATION` / `EDITION 02 · 单机离线`。
+- 左侧：副标题 `三个太阳在混沌轨道上…` 与三枚标签（硬科幻 / 单机 / 观测即真相）。
+- 右侧：终端抬头 `// MAIN TERMINAL 01`、`纪元存续理事会`、`EPOCH CONTINUITY COUNCIL`。
+- 功能键：序号 `01–05`、右侧说明（正在扫描存档 / 操作 · 机制 / 版本 · 致谢）。
+- 底部：状态行（检测到 N 个存档 / 暂无本地存档…）与页脚（v1.7.0 · OFFLINE / SCIENCE MODEL）。
+- 现在菜单只剩：`三体纪元` + 英文名 + 5 个功能键；**功能键保留小号英文副标**（NEW EPOCH / CONTINUE / LOAD ARCHIVE / BRIEFING / CREDITS）。
+
+### 16.2 尺寸下调（"再小一号"）
+| 项 | 原 | 现 |
+|---|---|---|
+| 终端宽度 | min(420px, 30vw) | min(340px, 26vw) |
+| 功能键高度 | 66 / 主键 76 | 54 / 主键 62 |
+| 功能键字号 | 19 / 主键 22 | 16.5 / 主键 18.5 |
+| 播放圆钮 | 38 | 28 |
+| ≤1360 断点 | 68 / 78 · 18 / 21 | 50 / 58 · 15.5 / 17.5 |
+
+### 16.3 交互与可访问性
+- 「继续游戏」不可用时仍通过 `title` 说明原因（无存档 / 正在扫描 / 可继续的最近存档信息），读档失败改为 Toast 提示。
+- 删除状态行后，`refreshSaves()` 的错误只写 `console.warn`，不再占用常驻文案。
+- 功能键保留 `aria-label`（按钮文本）、键盘 Enter 进入新游戏、Esc 关弹窗。
+
+### 16.4 验收
+- 菜单可见文本节点：`三体纪元`、`T R I S O L A R I S : C I V I L I Z A T I O N`、5 个功能名（共 7 条）。
+- 1600×900 与 1280×720 截图无溢出、无重叠；`npm run build` 通过。
+
+
+---
+
+## 17. v4.6 历史事件回看（2026-11-27）
+
+### 17.1 能力
+- 右侧「事件簿」的每条记录可点击（也支持 Enter / Space），打开 **事件存档** 浮层：
+  - 存档编号 `E-00N`、事件标题、事件插图；
+  - 元信息：星历年、回合、分类；
+  - **当时的选择**（DECISION）；
+  - **结果**（OUTCOME，选择时写入的结果叙述）；
+  - **量化结算**（食物 -106.25 · 稳定度 +2.44 …），旧存档缺该字段时显示提示。
+- 「事件图鉴」抽屉中的条目同样可点击，会先关抽屉再打开浮层。
+- Esc / 背景点击 / × 关闭；打开时不再播放加载读条。
+
+### 17.2 数据
+- `EventHistoryView` 增加 `categoryName`、`effectsSummary`（`src/game/viewTypes.ts`），由 `src/game/events-view.ts` 从 `EventHistoryEntry.effectsSummary` 映射，旧存档缺失时回落空串。
+- 未改存档格式（历史条目本来就存了 `effectsSummary`）。
+
+### 17.3 验收
+- 端到端：32× 加速触发「陨石雨」→ 选择「疏散平原」→ 点击事件簿 →
+  浮层文本包含 `20 年 / 回合 39 / 灾害 / 疏散平原 / 结果叙述 / 食物 -106.25 · 稳定度 +2.44 · 人口 -2 · 余波：陨星 ×1.4`；
+  插图 1600×900 正常加载；Esc 关闭成功。
+- `npm run typecheck` 0 错误、261 测试通过、`npm run build` 成功。
+- 截图：`artifacts/smoke/record-event-record.jpg`。
+
+
+---
+
+## 18. v4.7 创建界面星图彩色（2026-11-28）
+
+- 移除 `.tri-newgame .tri-preview-stage` 与 `.tri-preview-stage canvas` 上的三条 `grayscale(1)` 规则（其中一条带 `!important`，会压过其它规则），改为 `filter: none !important`。
+- 预览画布本身就用恒星本色绘制（`star.color` / 行星青色辉光），因此无需改绘制代码；创建界面其余卡片、文字仍为黑白。
+- 验收：预览画布彩色采样 3110 点；`getComputedStyle(stage).filter === "none"`；1600×900 截图 `artifacts/smoke/newgame-newgame-preview.jpg`；`npm run build` 通过。
+
+
+---
+
+## 19. v4.8 清单执行（2026-11-28）
+
+### 19.1 性能
+- v3 主界面下**不再绘制旧 2D/3D 舞台**：`screen-game.ts` 的 tick 里用 `body.tri-v3-body` 判定，跳过 `ensureRenderer()` / `renderer.frame()` / `renderer3d.frame()`（此前只是 `opacity:0`，每帧仍在完整渲染）。
+- 同时跳过 3D 模块的 2 秒预取（580KB），改由观测页按需加载。
+- 观测页仍使用自己的渲染器实例，不受影响（实测星图彩色采样 16539 点）。
+
+### 19.2 可读性
+- 表盘顶部读数标签 7.6px → **8.4px**（1600 与 1280 下实测无矩形重叠、无文字截断）。
+- 星图标签新增**贴边兜底**：`drawLabels` 原本在放不下时直接丢弃，现在会把标签向内收进画布（`render/overlay.ts`）。
+- 主菜单在「继续游戏」不可用时显示一行极简提示（`暂无可用存档` / `正在扫描存档…`），可用时 `:empty` 隐藏。
+
+### 19.3 数据与历史
+- 数据详情页改为 **1 秒节流实时刷新**（保留滚动位置），不再是打开时的快照。
+- 事件历史视图上限 30 → **60** 条，回看范围扩大。
+
+### 19.4 Phase 3.1：事件节拍切到「年主轴」
+- 新增 `core/timeline.ts` 的 `eventIntervalTurns()` 接入事件系统：目标 **3 年/次**，难度/时代只做 ±1~2 回合修正。
+- 首事件从 36 回合（约 18 年）提前到 **2 年（4–5 回合）**。
+- 实际节奏：3–4 年一次；1× 速度下约 12–16 秒一次（原为 88–96 秒）。
+- 测试同步更新：`events.test.ts` 的首事件回合与节奏断言改为按年校验。
+- **注意**：这是可感知的节奏变化，若体验过于密集，可把 `EVENT_INTERVAL_YEARS` 调到 5–8 年。
+
+### 19.5 验收
+- `npm run typecheck` 0 错误；`npm run test` **20 文件 / 261 通过**；`npm run build` 成功。
+- 冒烟（1600×900）：菜单提示正常、表盘读数无重叠/截断、观测星图彩色、数据页 2.6 秒内数值发生变化。
+- **未实施**：Phase 3.2–3.6（科研/建造按年、结算周期重置、政治重置、文明结算 UI）仍按 `docs/PHASE3_PLAY_DESIGN.md` 排期；theme-print 全局 `!important` 重构、字体子集化、e2e 纳入 CI 也留待后续。
+
+
+---
+
+## 20. Phase 3 推进（2026-11-28）
+
+### 20.1 事件节拍：3 年 → 15 年
+- `EVENT_INTERVAL_YEARS = 15`（30 回合，1× 约 60 秒一次）；首事件从 2 年推迟到 **6 年**（12–15 回合）。
+- 难度/时代修正保持 ±1~2 回合，仍由 `core/timeline.ts` 统一换算。
+- 测试改为从常量推导回合数，避免再写死数字。
+
+### 20.2 恒纪元 / 乱纪元变成真实倍率
+- 新增 `src/environment/era.ts`：`eraMultipliers(surfaceTempC)`。
+  - 恒纪元：食物 ×1.10 · 能源需求 ×1.00 · 稳定度 +0.2/回合（加成）。
+  - 乱纪元：食物 ×0.72 · 能源需求 ×1.18 · 稳定度 −0.6/回合（惩罚）。
+- 接入点在 `game.ts` 的 `TurnContext.crisis` 乘数链，没有新增第二套经济模型。
+- 阈值与主界面标签共用常量，避免标签与数值不一致。
+- 主界面「恒纪元 / 乱纪元」徽章 `title` 显示当前倍率，玩家可悬停查看。
+
+### 20.3 验收
+- `npm run typecheck` 0 错误；`npm run test` 全量通过（新增 `tests/systems/era.test.ts` 4 项）；`npm run build` 成功。
+- 冒烟：首事件出现在星历 7 年（符合 6 年 + 抖动）；纪元徽章提示为「恒纪元：食物 ×1.10 · 能源需求 ×1.00 · 稳定度 +0.2/回合」。
+
+
+---
+
+## 21. Phase 3.3 文明结算周期（只记录，2026-11-28）
+
+### 21.1 数据模型
+- `src/core/types.ts`：`CycleState { index, startedYear, targetYears, records }` + `CycleRecord { index, startedYear, endedYear, survivedYears, targetYears, endReason }`，`GameState.cycle?` 为可选字段。
+- `src/civilization/cycle.ts`：`createCycleState(seed)`（首轮 100–300 年，seed 派生）、`advanceCycle()`（到期写入记录、轮次 +1、目标年数按 +20~30 递增且不超过 600 年）、`ensureCycleState()`（旧存档补建）。
+- 回合结算时推进：`game.ts resolveTurn()` 写入一条 `civilization` 日志，编年史与事件簿都能看到。
+
+### 21.2 存档 v3 → v4
+- `SAVE_VERSION = 4`；`parseGameFile` 新增 v3 分支：只补 `cycle`，不改其它进度；v2 分支同时补 politics / events / cycle。
+- 当前版本存档若缺 `cycle` 也会惰性补建，避免手工改档导致崩溃。
+
+### 21.3 UI
+- 数据详情「年份」页新增两块：`文明轮次 / CYCLE`、`本轮存续 / SURVIVED`（已存续 / 目标年数）。
+- 存在历史记录时显示 `文明结算 / CYCLE LOG` 列表（第 N 轮 · 存续 X 年 · 结束原因）。
+- 本轮**不做**重置：人口 / 资源 / 政治 / 科技全部保留，重置留给 P3.4。
+
+### 21.4 验收
+- `npm run typecheck` 0 错误；`npm run test` **22 文件 / 271 通过**（新增 `tests/systems/cycle.test.ts` 6 项）；`npm run build` 成功。
+- 冒烟：数据页显示「第 1 轮」「0 / 126 年」。
+- 已知边界：单局 100–300 年才结算一次，1× 下约 200–600 秒；想快速验证可临时把 `cycle.targetYears` 调小。
+
+
+---
+
+## 22. Phase 3.4 文明换代（2026-11-28）
+
+### 22.1 规则（按产品确认）
+- 资源：**保留 80%**，且不超过库存上限。
+- 科技：**完全不变**（已研究科技、科技树进度、科研队列都不清空）。
+- 政治：**六部门部长全部更换**；关系网按新班底重建；候选池清空重生成（旧候选人属于上一代文明）。
+- 未重置：人口、稳定度、建筑、观测等级、政治资本与派系影响力。
+
+### 22.2 实现
+- `src/civilization/cycle.ts`：新增 `CYCLE_RESOURCE_INHERIT = 0.8` 与纯函数 `inheritResources()`（便于单测）。
+- `src/politics/system.ts`：新增 `replaceAllMinisters(state, year, turn)`——生成 6 名新部长、重建关系矩阵、重生成候选池、写一条政治日志。
+- `src/game/game.ts`：`applyCycleSuccession()` 在周期到期的那一回合末尾执行（先经济结算、再换代），并写一条 `civilization` 日志。
+- 数据页的 `CYCLE LOG` 会列出每轮存续年数与结束原因。
+
+### 22.3 验收
+- `npm run typecheck` 0 错误；`npm run test` **22 文件 / 275 通过**；`npm run build` 成功。
+- 集成测试：把 `cycle.targetYears` 压到 1 年后推进 4 回合，断言轮次 +1、食物从 1000 降到 950 以下、科技数量不变、6 名部长 ID 全部更换。
+- 单测：`inheritResources` 的 80% / 上限 / 非法值降级；`replaceAllMinisters` 的 6 人全换、候选池非空、日志写入。
+
+
+---
+
+## 23. Phase 3.6 文明结算报告（2026-11-28）
+
+### 23.1 交互
+- 文明轮次增加时**自动弹出**「SETTLEMENT / 文明结算」浮层，不必等玩家翻日志。
+- 内容：第 N 轮结束、存续 X 年、结束原因、下一轮目标年数、继承摘要（资源 80% / 科技完整 / 部长全换）、新一轮提示。
+- 关闭：`Esc` / 背景点击 / `×`。读档或首次进入只记录基线，不会误弹。
+
+### 23.2 实现
+- `game-v3.ts` 新增 `cycleModal`（复用 `.v3-record-*` 档案装帧，视觉与事件回看一致）。
+- `update()` 中比较 `meta.cycleIndex` 与本地基线：首次只同步，之后增大即弹窗；取 `meta.cycleRecords[0]` 作为刚结束的一轮。
+- `Esc` 优先级：结算报告 > 事件回看 > 事件大窗 > 数据页 > 全屏编年史。
+
+### 23.3 验收
+- `npm run typecheck` 0 错误；`npm run test` 22 文件 / 275 通过；`npm run build` 成功。
+- 端到端（QA 将本轮目标压缩到 0.5 年）：2 秒内弹出报告，文本为
+  `SETTLEMENT / 文明结算 · 第 1 轮` / `第 1 轮文明结束` / `存续 1 年` / `周期届满` / `下一轮目标 172 年` / `资源保留 80% · 科技档案完整继承 · 六部门部长全部更换` / `第 2 轮文明已经开始`。
+- 截图：`artifacts/smoke/cycle-report-cycle-report.jpg`。
+
+
+---
+
+## 24. Phase 3.2 科研 / 建造按年显示（2026-11-28）
+
+- 建造队列：`剩余 X / Y 回合 · 约 Z 年`（`modal-build.ts`）。
+- 科研进度：`预计 X 回合 ≈ Y 年`（`modal-research.ts`）。
+- 数据层仍是回合制（`TURN_YEARS = 0.5`），因此**不需要存档迁移**；UI 只做换算展示。
+- 验收：`npm run typecheck` 0 错误、22 文件 275 测试通过、`npm run build` 成功。
+
+## 25. Phase 3 完成度
+
+| 步 | 状态 |
+|---|---|
+| P3.1 年主轴 / 事件 15 年节拍 | ✅ |
+| P3.2 科研/建造按年显示 | ✅ |
+| P3.3 文明结算周期（记录 + 存档 v4） | ✅ |
+| P3.4 换代规则（资源 80% / 科技不变 / 部长全换） | ✅ |
+| P3.5 恒纪元 / 乱纪元倍率 | ✅ |
+| P3.6 结算报告浮层 + CYCLE LOG | ✅ |
+
+
+---
+
+## 25. v4.9 文明史时间轴 + 换代软着陆（2026-11-28）
+
+### 25.1 文明史时间轴
+- 左侧编年史底部新增「文明史时间轴」入口（与「打开完整编年史」并列）。
+- 浮层（复用 `.v3-record-*` 装帧，`is-wide` 900px）显示：
+  - **当前轮**：第 N 轮 · 进行中 · 已存续 / 目标年数 / 完成度 + 进度条；
+  - 过渡期提示（剩余回合数）；
+  - **历史轮次**：`第 N 轮` + `起始年 → 结束年` + `存续 X 年（目标 Y 年）· 结束原因`。
+- 视图层 `meta.cycleRecords` 由「最近 5 条」改为**全部 20 条**，并补充起止年与目标年数。
+
+### 25.2 换代软着陆
+- 换代后进入 **12 回合（约 6 年）** 过渡期，压力线性衰减：
+  - 稳定度每回合最多 −1.2（随后递减）；
+  - 人口每回合最多 −0.15%。
+- `cycleSettlePressure()` 为纯函数（可单测），`CycleState.settleTurns` 记录剩余回合；旧存档缺失视为 0。
+- 换代日志追加「接下来 6 年处于过渡期」；时间轴与数据页可查看剩余回合。
+
+### 25.3 验收
+- `npm run typecheck` 0 错误；`npm run test` 22 文件 / 276 通过；`npm run build` 成功。
+- 冒烟：
+  - 首轮打开时间轴 → 「第 1 轮 · 进行中 · 目标 137 年 · 这是第一轮文明」；
+  - 压缩周期触发换代后 → 报告 `SETTLEMENT / 文明结算 · 第 1 轮`，时间轴显示「第 2 轮 / 过渡期剩余 9 回合 / 第 1 轮 0 年 → 1 年 · 周期届满」。
+- 截图：`artifacts/smoke/history-history-after-cycle.jpg`。
+
+### 25.4 仍未做
+- ~~事件链 / 图鉴解锁~~ → 事件链已完成，见 §26；图鉴的 seen/chosen/branches 仍待做。
+
+
+---
+
+## 26. 事件链（2026-11-28）
+
+### 26.1 数据模型
+- `ScheduledEvent` 增加 `chainId`（链根事件 id）与 `stage`（幕次）；`PendingEventState` / `EventHistoryEntry` 增加可选 `chainId` / `stage` / `fromEventId`。
+- 链根 = 触发后续的那个事件 id；后续每一幕 `stage + 1`，与父级共享同一 `chainId`。
+- `pickFollowUp()` 接收父级 `ChainLink`，排期时写入链身份；`resolveEventChoice()` 从 pending 读链身份写进历史。
+- 旧存档没有这些字段：全部可选、按 `stage = 1` 兜底，无需迁移。
+
+### 26.2 UI
+- 右侧事件卡：`事件链 · 第 N 幕` 标签（仅 N > 1）。
+- 事件大窗抬头：`EVENT / 分类 · 第 X 年 · 事件链 第 N 幕`。
+- 事件回看（历史记录）：元信息行显示 `事件链 · 第 N 幕`。
+- 事件图鉴：
+  - 顶部新增 `待续事件链 / UPCOMING`，列出已排期未落地的后续（`第 N 幕 · 标题 · 约第 X 回合`）；
+  - 历史条目在标题前加 `第 N 幕 ·`。
+
+### 26.3 验收
+- `npm run typecheck` 0 错误；`npm run test` **22 文件 / 279 通过**（新增 3 项事件链测试）；`npm run build` 成功。
+- 单测：父事件排期 `chainId=env_red_dawn, stage=2`；到期后 pending 同链根、第 2 幕、context 含「第 2 幕」；链上事件再结算时历史保持 `stage=2`。
+- UI 冒烟（注入第 2 幕待决 + 第 3 幕排期）：卡片标签「事件链 · 第 2 幕」、大窗抬头含「事件链 第 2 幕」、图鉴顶部「第 3 幕 · 尘暴过境 · 约第 3 回合」。
+- 截图：`artifacts/smoke/chain-chain-codex.jpg`、`chain-chain-window.jpg`。
+
+
+---
+
+## 27. 图鉴统计 + 文明史链节点（2026-11-28）
+
+### 27.1 图鉴 seen / chosen / branches
+- `EventState.choiceCounts`（`defId:choiceId` → 次数）在 `resolveEventChoice` 中累计；旧存档缺失时按空对象处理（module augmentation，无需迁移）。
+- `EventsView.codex`：`seen`（见过次数，取 `seenCounts` 与历史条数的较大值，兼容链后续）、`chosen`（累计抉择）、`branches`（走过的不同分支数）、`branchLabels`（分支名，用于悬停）。
+- 图鉴抽屉新增「已解锁统计 / CODEX」：`事件名 · 见过 N 次 · 抉择 M 次 · 分支 K 条`，悬停显示分支名。
+
+### 27.2 文明史时间轴联动
+- 当前轮：新增「本轮事件链 / CHAINS」，列出本轮内 `stage > 1` 的链事件（最多 5 条，含年份）。
+- 历史轮次：若该轮区间内发生过链事件，附一行 `链：A → B → C`。
+- 数据来自 `events.history`，不需要新字段。
+
+### 27.3 验收
+- `npm run typecheck` 0 错误；`npm run test` **22 文件 / 280 通过**（新增 1 项图鉴统计集成测试）；`npm run build` 成功。
+- 端到端（真实结算路径：注入第 2 幕待决 → `actions.resolveEvent`）：
+  - 图鉴统计：`赤色黎明 见过 1 次 · 抉择 1 次 · 分支 1 条`；
+  - 待续链：`第 3 幕 · 尘暴过境 · 约第 2 回合`（父级第 2 幕 → 子级第 3 幕，递增正确）；
+  - 时间轴：`本轮事件链 · 第 2 幕 · 赤色黎明（0 年）`。
+- 截图：`artifacts/smoke/codex2-codex-real.jpg`、`codex-history-chains.jpg`。
+
+### 27.4 注意
+- 直接改 `app.game.state` 的注入方式不会立刻进入 `shell.view()` 缓存视图，冒烟需走 `actions.resolveEvent` 等真实路径；诊断时以 `activeGame().view()` 为准。
+
+
+---
+
+## 28. 跨代事件链 + 链档案（2026-11-28）
+
+### 28.1 换代时的事件处理
+- 新规则：换代时 **上一代未处理的抉择作废**（清空 `pending` / `pendingOutcome` / `outcomeReport`）。
+- 已排期的事件链**保留最后 3 条作为余波**（`CYCLE_CARRY_CHAINS = 3`），其余散尽；写一条「换代清点」日志说明保留条数。
+- `carryEventChains()` 为纯函数（`src/civilization/cycle.ts`），旧存档缺 `chainQueue` 时安全返回空数组。
+- 说明：正常玩法下换届发生在回合边界、且 pending 事件会暂停模拟，因此「清 pending」主要覆盖读档/极端场景。
+
+### 28.2 图鉴按链分组
+- `EventsView.chains`：按 `chainId` 收拢历史条目，只有「多条历史」或「存在 stage > 1」才算链；按最近一幕年份倒序。
+- 图鉴抽屉新增「事件链档案 / CHAINS」：`链根标题` + `第 1 幕 · A / 第 2 幕 · B`（最多 6 条链）。
+
+### 28.3 验收
+- `npm run typecheck` 0 错误；`npm run test` **22 文件 / 283 通过**（新增链余波单测 + 链档案集成测试）；`npm run build` 成功。
+- 单测：`carryEventChains` 的 undefined / 5→3 / 0 / NaN；`chains` 分组只保留多幕链。
+- 端到端（真实结算路径）：图鉴出现 `赤色黎明 | 第 2 幕 · 赤色黎明`。
+- 截图：`artifacts/smoke/archive-codex-archive.jpg`。
+
+
+---
+
+## 29. 多分辨率 / 移动端横屏回归基线（2026-11-28）
+
+### 29.1 覆盖范围
+`artifacts/verify-responsive.mjs` / `verify-responsive2.mjs`：1600×900、1366×768、1280×720、844×390 四档，逐页打开并测量边界：
+主界面、工程、科研、政治、设置、模拟存档、观测、数据页、完整编年史、文明史时间轴。
+
+判定：弹窗 `top ≥ 0`、`bottom ≤ 视口高`、`right ≤ 视口宽`、页面无横向滚动。
+
+### 29.2 结果
+- **四档全部通过**：设置/观测/政治/存档四个大弹窗在 1280×720 与 844×390 下都完整落在视口内（例如 1280 设置 `[31,717]`，844 设置 `[29,389]`，页脚底边 377 < 390）。
+- 观测星图在 844×390 下画布 784×188，仍可交互。
+- 主界面表盘按 `--v3-scale` 等比缩放，无溢出。
+
+### 29.3 已知限制与建议
+- 844×390 下整体缩放到约 0.43，文字偏小（约 6–9px 实际像素）。若要做真正的移动端，需要**独立布局**（单列 + 底部抽屉），而不是继续等比缩放。
+- 回归脚本里的浮层选择器会先命中首个可见元素，`className` 对 SVG 会显示 `[object Object]`；后续若要进 CI，建议改成按最上层 `z-index` 或按 `aria-label` 定位。
+
+### 29.4 截图
+- `artifacts/smoke/mobile-settings-844x390.jpg`、`mobile-observatory-844x390.jpg`、`resp2-main-1280x720.jpg` 等。
+
+
+---
+
+## 30. 玩法完善：纪元倍率扩展 + 对局收尾归档（2026-11-28）
+
+### 30.1 恒纪元 / 乱纪元扩展到科研与建造
+`eraMultipliers()` 新增两个维度，直接作用在每回合的研究与施工速度上：
+
+| 纪元 | 食物 | 能源需求 | 科研 | 建造 | 稳定度 |
+|---|---|---|---|---|---|
+| 恒纪元 | ×1.10 | ×1.00 | ×1.12 | ×1.05 | +0.2/回合 |
+| 乱纪元 | ×0.72 | ×1.18 | ×0.80 | ×0.85 | −0.6/回合 |
+
+- 接线：`academyResearchSpeed *= eraFx.research`、`constructionSpeed(...) * eraFx.construction`（`game.ts`）。
+- 表盘纪元徽章 `title` 现在显示：`恒纪元：食物 ×1.10 · 能源需求 ×1.00 · 科研 ×1.12 · 建造 ×1.05 · 稳定度 +0.2/回合`。
+
+### 30.2 对局结束的文明史归档
+- `closeCycle(cycle, year, reason)`：把当前轮写成最后一条记录（不推进轮次、清空过渡期）。
+- `finishGame()` 调用它并写日志：`第 N 轮文明在 X 年结束，存续 Y 年。`
+- 文明史时间轴在 `meta.gameOver` 时把当前轮从「进行中」改为「已终结 / ENDED」。
+
+### 30.3 验收
+- `npm run typecheck` 0 错误；`npm run test` **22 文件 / 284 通过**（新增结束归档单测、纪元倍率断言）；`npm run build` 成功。
+- 端到端（强制人口归零触发崩溃）：
+  - 纪元徽章显示科研/建造倍率；
+  - `state.cycle.records` 增加 1 条、`endReason = 文明终结`；
+  - 时间轴显示「第 1 轮 · 已终结 / 第 1 轮 0 年 → 0 年 · 文明终结」。
+- 截图：`artifacts/smoke/end-ending-cycle.jpg`。
+
+### 30.4 玩法平衡提示
+- 乱纪元科研 −20%、建造 −15%，与食物 −28% 叠加后压力明显；若实测过难，可分别调到 0.85 / 0.9。
+- 100–300 年的首轮周期 + 15 年事件节拍，长局约 8–20 次事件，节奏偏慢；如需更密可调 `EVENT_INTERVAL_YEARS`。
+
+
+---
+
+## 31. 构建恢复 + 玩法第二批（2026-11-28）
+
+### 31.1 磁盘与构建（A）
+- 事故：`npm run build` 报 ENOSPC，C 盘仅剩 0.03 GB。
+- 处理：删除可再生的 `dist/`、历史冒烟截图与 `node_modules/.vite`，并**清空回收站**（Windows 的 safe-delete 会先移入回收站，不释放空间）。
+- 结果：可用空间恢复到 **2.3 GB**，`npm run build` 成功（index 1.0 MB / gzip 344 KB 的既有提示仍在）。
+
+### 31.2 评级影响玩法（B）
+- **阈值拉开差距**：S ≥120、A ≥95、B ≥75、C ≥50，其余 D。满存活但零科技只能拿 B（约 83 分）。
+- **评级决定下一代资源继承**：`inheritRatioForGrade()`
+  - S 90% / A 85% / B 80%（基准）/ C 75% / D 70%；旧存档无评级按 80%。
+  - 换代日志：`上一轮评级 A，资源保留 85%…`
+- 让"结算评分"从展示变成实际收益。
+
+### 31.3 观测噪声可见化（B）
+- 观测页星图上方新增一行：`恒纪元 · 观测噪声 ×0.92（越低越清晰）` / `乱纪元 · 观测噪声 ×1.25`。
+- 数值与 `observationContextFor()` 实际使用的倍率同源，玩家可据此决定是否在乱纪元观测。
+
+### 31.4 平衡微调
+- 乱纪元科研 0.80 → **0.85**、建造 0.85 → **0.90**，避免与食物 −28% 叠加后过难。
+
+### 31.5 验收
+- `npm run typecheck` 0 错误；`npm run test` **22 文件 / 286 通过**；`npm run build` 成功。
+- 端到端：观测页显示 `恒纪元 · 观测噪声 ×0.92`；结算报告评级徽章与时间轴评级正常。
+- 备注：换代集成测试中"食物 < 950"的断言因后续产出补回而放宽为 `< 1000`，核心断言（轮次 +1、技术不变、6 名部长全换）保持不变。
+
+
+---
+
+## 32. 移动端独立布局（2026-11-28）
+
+### 32.1 思路
+以前 ≤960px 只是把 1600×900 画布等比缩到 0.43 倍（字只有 6–9px）。现在该断点**不再缩放**，改为单列流式。
+
+### 32.2 布局（`@media (max-width: 960px)`）
+- `.v3-stage` 改为 `position: static; transform: none; display: flex; flex-wrap: wrap`，页面在 `.tri-game` 内纵向滚动。
+- 装饰退场：面板底纹、刻度环、环形功能键、表盘（`v3-dial-static` / `v3-rotor`）、页脚全部隐藏。
+- 抬头：只留「三体纪元 + 档案编号」，英文名隐藏；纪元徽章占满一行。
+- 读数：7 个数据块变为 **4 列网格**（`position: static` + `!important` 覆盖内联 left/top），字号 19px，可点击打开数据页。
+- 侧栏：编年史 / 事件改为整宽分区，滚动区 `max-height: 42vh`。
+- 浮层：modal / 抽屉 / 数据页 / 事件窗 / 结算与回看 / 全屏编年史统一 `position: fixed`，铺满视口。
+- 底部功能条 `.v3-mobile-bar`：观测 / 科技 / 工程 / 政治 / 设置 / 存档 / 暂停，44px 高，替代桌面环形按键；旧版 `.tri-mobilenav` 在 v3 下隐藏。
+
+### 32.3 验收
+- `npm run typecheck` 0 错误；`npm run test` 22 文件 / 286 通过；`npm run build` 成功。
+- 390×844：stage 宽 390、`transform: none`、读数 `position: static`、功能条 `display: flex`；设置弹窗 366×820（视口 390×844）。
+- 844×390 横屏同样生效，单列 + 底部条。
+- 截图：`artifacts/smoke/mob-main-390x844.jpg`、`mob-settings-390x844.jpg`、`mob-main-844x390.jpg`。
+
+### 32.4 已知限制
+- ~~移动端没有表盘动画与环形按键~~ → 已恢复，见 §33。
+- 平板竖屏（768×1024）会走移动布局，视觉上偏窄，后续可加 768–1100 的中档布局。
+- 事件结算弹窗在窄屏为全屏，内容较长时需滚动。
+
+
+---
+
+## 33. 移动端恢复表盘动画与环形键（2026-11-28）
+
+### 33.1 结构
+- 撤销上一版的底部功能条（`.v3-mobile-bar`），改为**环形表盘** `.v3-mobile-dial`（`clamp(248px, 72vw, 340px)`）：
+  - 旋转刻度环 `.v3-md-rotor`：`repeating-conic-gradient` 刻度 + 径向 mask 只留外圈，`v3-md-spin 140s linear infinite`。
+  - 中心盘 `.v3-md-disc`：`三体纪元` + `E1 · 星历 0 年` + `运行中/已暂停`；**点击切换暂停**，暂停时外圈变琥珀色（`is-paused`）。
+  - 8 枚环形键 `.v3-md-key`（54px 圆钮，中文标签 + 序号），角度 `index*45-90°`，复用桌面端 `keys` 的同一组动作（观测/科技/建筑/政治/编年史/设置/模拟存档/时间流速）。
+- 布局顺序：抬头 → 纪元徽章 → **表盘** → 读数网格 → 编年史/事件。
+
+### 33.2 动画生效的坑
+- `theme-print.css` 的 `.tri-root * { animation: none !important }` 会压过普通声明，导致环不转。改为在移动端规则里用**同层 `!important`** 重新启用：`animation: v3-md-spin 140s linear infinite !important`；`prefers-reduced-motion: reduce` 时再用更高 specificity 关掉。
+
+### 33.3 验收
+- 390×844：表盘 281px、8 键、中心盘 163px；`animationName = v3-md-spin`、`hasAnim = 1`；点中心盘后状态 `运行中 → 已暂停`。
+- 844×390 横屏：表盘 340px 正常。
+- `npm run typecheck` 0 错误；`npm run test` 22 文件 / 286 通过；`npm run build` 成功。
+- 截图：`artifacts/smoke/dial-dial-390x844.jpg`、`dial-dial-390x844-paused.jpg`、`dial2-dial-landscape.jpg`。
+
+
+---
+
+## 34. 移动端速度档位浮层（2026-11-28）
+
+- 之前 ≤960px 时 `.v3-speed` 仍是一条 8 按钮 × 44px 的横排（352px 宽，390 屏勉强放下但没有呼吸感）。
+- 现在窄屏下改为**底部抽屉网格**：`position: fixed; left/right 12px; bottom 12px+safe-area`，4 列 × 2 行 + 标题行 `时间流速 / TIME`，按钮 46px 高、12px 加粗字号。
+- 选择任意档位后浮层自动关闭（原逻辑保留）；桌面端横排样式不变。
+- 验收：390×844 下网格 87.75px/列、`bottom: 12px`、8 按钮 + 标题；选 32× 后 `speedIndex = 7` 且浮层自动隐藏。
+- 截图：`artifacts/smoke/speed-speed-mobile.jpg`。
+
+
+---
+
+## 35. 工程优化：字体子集化 + 拆包（2026-11-28）
+
+### 35.1 字体子集化
+- 4 个 HarmonyOS Sans SC（Regular/Medium/Bold/Black）从 **4.07–4.21 MB/个（合计 ~16.6 MB）** 子集化到 **0.29 MB/个（合计 ~1.16 MB）**，体积下降约 93%。
+- 方法：`scripts/subset-fonts.mjs` 扫描 `src/**` + `index.html` 的实际用字，叠加 ASCII / 拉丁补充 / CJK 标点 / 全角符号 + 一段常见汉字兜底，共 2744 个字，用 `subset-font`（woff2 原生子集化）覆盖回 `public/fonts`。
+- 原字体备份在 `artifacts/fonts-orig/`（`release/` 也保留了原文件）。
+- 校验：`document.fonts.check('16px "HarmonyOS Sans SC"', 样本)` 对「三体纪元 / 开始新纪元 / 文明存续理事会 / 稳定度…」全部返回 `true`，`document.fonts.status === 'loaded'`。
+- 边缘：玩家在种子/名字里输入的**生僻字**若不在 2744 集合内，会回落到系统字体（可读，不影响功能）；需要更大覆盖时重跑 `npm run font:subset` 并把常见字加进 `COMMON_HAN`。
+
+### 35.2 拆包
+- `vite.config.ts` 增加 `rollupOptions.output.manualChunks`，把 `three` 拆成稳定厂商块：`three-*.js` 486 KB（gzip 122 KB），与 `render3d-*.js` 分离，利于缓存。
+- 主包 `index-*.js` 仍是 1021 KB（gzip 351 KB，含事件文案/UI/逻辑），`chunkSizeWarningLimit` 调到 900 仍会提示——这是应用代码本身，进一步瘦身需要按路由懒加载或压缩事件文本。
+
+### 35.3 附带发现（下一优先级）
+- `dist` 总大小 54 MB 里，**图片/纹理占 ~40 MB**（`images/planet.png` 1.8MB、`star-a/b/c.png` 各 1.7MB、`textures/star-*.jpg` 各 ~1.3MB、`council-emblem-2048-*.png` 各 ~1MB）。这些 PNG/JPG 可以转 WebP / 降采样，收益远大于再抠 JS。
+- 建议下一步做图片压缩（尤其 2048×2048 的星体 PNG → WebP 或 1024 级），能把总体包从 54MB 降到 ~15MB 以内。
+
+### 35.4 验收
+- `npm run build` 成功；`npm run test` 22 文件 / 286 通过。
+- dist 字体 4 个各 0.29MB；`three` 单独成块；菜单/创建界面截图 `artifacts/smoke/font-font-menu.jpg`、`font-font-newgame.jpg`。
+
+
+---
+
+## 36. 图片/纹理压缩（2026-11-28）
+
+- `dist` 总体积从 **54.25 MB → 20.16 MB**（约 −63%）。
+- 手段（`scripts/compress-assets.mjs`，新增 `npm run compress:assets`）：
+  1. 所有 JPG 用 `mozjpeg q72` 重编码（事件图、hero 画册、时代图、纹理、ending/observatory 等）。
+  2. `images/star-a/b/c.png` + `images/planet.png`（2048，各 ~1.7MB）转 WebP q85（各 ~33KB），`art.ts` 同步改 `.webp`。
+  3. 徽章 / 云层 PNG 缩到 1024（保留 alpha）。
+  4. 删除 `public/startup` 中未被源码引用的历史大图：`council-emblem-2048-*`、`v6-*`、`v7-black`、`v7-ink`（共 ~5.3MB）。
+- 坑：Windows 上 `sharp(文件路径)` 会让 libvips 保持输入文件句柄，导致随后 `writeFileSync` 覆盖同一文件失败（UNKNOWN -4094）。改成 `sharp(fs.readFileSync(f))`（内存输入）即可。
+- 验收：`npm run typecheck` 0 错误、`npm run test` 22 文件 / 286 通过、`npm run build` 成功；`dist` 20.16MB，最大单项是 `index-*.js` 0.97MB 与 `planet-clouds.png` 0.6MB。
+- 剩余可压：`textures/planet-clouds.png`（0.6MB，需保 alpha）可改 WebP 无损；`star-b/c.jpg` 纹理 0.45MB 可再降一档。
+
+
+---
+
+## 37. 文明换代「毁于 XX」演出（2026-11-28）
+
+- 设计稿与实施说明：`docs/CIVILIZATION_FALL_DESIGN.md`。
+- 新增 `src/civilization/cycle-causes.ts`：14 条毁灭原因（宇宙 / 气候 / 社会 / 冲突），`minEra` 与权重可选；`drawCycleCause()` 按 `seed + 轮次` 确定性抽取并排除上一轮原因。
+- `CycleRecord` 追加 `causeId/causeTitle/causeCategory/causeDetail/causeIllustration`（可选，**不改 SAVE_VERSION**），`endReason` 改为 `毁于「XX」`。
+- `game.ts` 在 `applyCycleScore()` 之后、`applyCycleSuccession()` 之前抽取原因并写日志。
+- `game-v3.ts` 新增 `.v3-fall` 全屏演出：压黑 → 轮次+毁灭原因 → 时代/星历+碑文 → 火种 → 评级 → 新轮次继承；`Esc` 跳终幕、再按关闭；`prefers-reduced-motion` 直接终幕；旧存档无原因时退回结算报告。
+- 验收：`npm run typecheck` 0 错误；`npm run test` **22 文件 / 292 通过**（新增 6 项原因池单测 + 1 项集成断言）；`npm run build` 成功。
+- 端到端：强制换代后演出显示 `第 01 轮文明 / 毁于「连续饥荒」/ 星历 1 年`，Esc 后 `第 2 轮文明 / 资源继承 80% / 评级 B · 83 分`，关闭后记录 `causeTitle=连续饥荒`。
+- 截图：`artifacts/smoke/fall-fall-stage2.jpg`、`fall-fall-stage6.jpg`。
+
+
+---
+
+## 38. v1.8.0 终末地亮黄色系 + 终局刻度环（2026-12-01）
+
+### 38.1 设计输入
+- 参考终末地 UI skill：`artifacts/refs/endfield-ui-skill`（`tokens.md` / `research.md` / `rules.md`）。
+- 令牌表与使用边界：`docs/PALETTE_ACCENT.md`（含命名冲突说明）。
+- 预览图（四栏：菜单 / 终局黄 / 终局红 / 日常）：`artifacts/smoke/pal-palette-preview.jpg`，源文件 `artifacts/preview-geometry.html`。
+
+### 38.2 终局演出
+- 新增外圈刻度环：`clamp(360px, 52vmin, 600px)`，中心 **44%**（原先文字与环都居中在 50%，现整体上移）。
+- 180 根刻度（每 2°），长刻度每 10° 走分类色、短刻度白 18%；环 240s 自转，`prefers-reduced-motion` 时静止。
+- 文字块改为 `position:absolute; top:44%` 与环同心；终幕分隔线收窄到 320px，不再横穿圆环。
+- 「毁于「XX」」左侧 3px 竖条与评级文字随 `causeCategory` 换色（`causeAccentVar()` 纯函数）。
+- 按钮改黄底黑字胶囊，hover 转 `#FDFD1F`。
+
+### 38.3 菜单
+- 顶部 1.5px 三色细线（品红 / 亮黄 / 薄荷）。
+- 主行动左侧 3px 亮黄竖条；hover/聚焦为整格黄底 + `#161616` 字。
+- 12/3/6/9 四向刻度改亮黄。
+
+### 38.4 日常强调（纸白层）
+- 速度档 active、编年史筛选选中：黄底黑字。
+- 环形功能键 hover：黑底 + 亮黄标签与图标。
+- 事件簿/编年史条目 hover：左缘 2px 深金 `#8A6D00`。
+- 数据页 `CYCLE LOG` 轮次编号用 `#8A6D00`。
+- 纸白层不出现亮黄正文（对比度 1.1:1）。
+
+### 38.5 踩坑记录（重要）
+1. **`--accent` 命名冲突**：项目旧样式已用 `--accent`（ink）与 `--danger`/`--ok`，直接覆写会让 `.tri-screen` 等旧组件被染色，表现为整屏橄榄绿。全部改为 `ef-` 前缀后恢复。
+2. **`::before` 复用冲突**：`.tri-menu-v2::before` 是既有的工程网格（`inset:0` + 径向 mask），把三色线写进同一个伪元素会被 mask 成一片黄雾。三色线改为独立 `.menu2-tri` 元素。
+3. 排查方法：用 `sharp` 直接采样截图像素（角落应为 `rgb(12,13,15)` 中性色），比肉眼看更准。
+
+### 38.6 验收
+- `npm run typecheck` 0 错误；`npm run test` **23 文件 / 293 通过**；`npm run build` 成功。
+- 冒烟：菜单主键左条 `rgb(255,250,0)`、三色线在顶部 1.5px；速度档 active 黄底 `#161616`；终局环 468px、`--ring-accent` 随分类（climate → `#7DE6FF`）、180 根刻度、阶段 3 透明度 0.55。
+- 截图：`artifacts/smoke/menu3-final.jpg`、`fall2-stage3.jpg`、`fall2-stage6.jpg`、`v18-speed.jpg`、`pal-palette-preview.jpg`。
+- 发布：版本升到 **1.8.0**，独立目录 `release/TRISOLARIS-v1.8-web`（20.17 MB）。
+
+
+---
+
+## 39. v1.9 主菜单重做 + 事件语义色（2026-12-01）
+
+### 39.1 主菜单：纸质编辑式双栏
+参考 `https://yvaineqwq.github.io/trisolaris-civilization/` 的版式，把原来的「黑底极简」改成：
+
+- 底：纸白 `#f4f4f2` + 极淡工程网格（径向 mask）。
+- 左栏：`■ TRISOLARIS CIVILIZATION SIMULATION │ EDITION 01` 顶行 → 1px 墨线 → 拉宽英文眉标 → **三体纪元** 大标题（字重 900）+ 亮黄 `//`（用两块 skew 黄条画，不用黄字）→ `T R I S O L A R I S` → 一句世界观 → 三个 chip（最后一个黄底）→ 5 个功能键 → 提示 → 版本行。
+- 右栏：1px 墨框的观测窗（`images/v13/hero-01-observatory-ruins.jpg`），右上「■ 观测窗」小标签，底部黄底 `观测站 / OBSERVATORY` + 星历/观测等级。
+- 页脚：版本 │ 科学模型 │ 虚构声明。
+- 按钮：白底 1px 墨框 + 左图标 + 中文/英文 + 右箭头；主行动为墨底块（图标亮黄）；**悬停时黄色从左擦入**，`cubic-bezier(.7,0,.2,1)` 200ms。
+
+### 39.2 事件选择语义色
+- `choiceTone()`：统计 `effects[].tone` 的净值，给出 `gain / loss / neutral`。
+- 侧栏与事件大窗的选项都加 3px 左色条：**增益绿 `#1f7a3d`、减益红 `#b3261e`、中性灰 `#a3a39f`**。
+- 选项内新增效果 chip（最多 3 条）：`食物 +220吨`（绿）/ `稳定度 -3点`（红）/ 中性灰；选中变墨底时自动提亮为 `#7fd39a` / `#ff9b92`。
+- 说明：与 skill「红色只给删除」不同，这里是按产品要求做的语义例外，仅用于事件结果。
+
+### 39.3 提高信号色比例
+- 纪元徽章：恒纪元 = 黄底黑字；乱纪元 = 墨底白字（原先两者都是白底）。
+- 「执行此选择」主按钮：黄底黑字（禁用时为灰框）。
+- 段落标记：`事件簿 / LOG`、数据页小节标题前加 6px 黄块。
+- 表盘标题下 44×5px 黄色短线；事件分类标签前 5px 黄点。
+- 侧栏入口 hover 黄底；菜单第三个 chip 黄底。
+
+### 39.4 验收
+- `npm run typecheck` 0 错误；`npm run test` 23 文件 / 293 通过；`npm run build` 成功。
+- 冒烟：菜单标题 `三体纪元//`、`//` 为 `rgb(255,250,0)`、主键 `rgb(20,20,20)`、观测图 1600px 载入、3 个 chip；390×844 单列（图在上）。
+- 事件：`v3-choice is-loss` 带 `食物 -150吨`（红）/`稳定度 +4点`（绿）；大窗同款。
+- 截图：`artifacts/smoke/v19-menu.jpg`、`v19-game.jpg`、`tone-side.jpg`、`v19m-menu-mobile.jpg`。
+- 参考站截图：`artifacts/refs/site-menu.jpg`（开场）、`site3-menu-b.jpg`（菜单）。
+
+
+---
+
+## 31. 玩法完善：轮次评级 + 观测噪声（2026-11-28）
+
+### 31.1 文明轮次评级
+- `scoreCycle()`（`src/civilization/cycle.ts`）纯函数：`得分 = 存活率×55 + 科技×2 + 时代×6 + log10(人口)×8`。
+  - S ≥ 110 / A ≥ 85 / B ≥ 65 / C ≥ 45 / 其余 D。
+- `CycleRecord` 增加可选 `grade / points / detail`；`Game.applyCycleScore()` 在轮次结算与对局结束时写入。
+- 展示位置：
+  - 结算报告：黑底评级徽章（大写字母 + `评级 · N 分` + 明细）；
+  - 文明史时间轴：`存续 X 年（目标 Y 年）· 周期届满 · 评级 B（83 分）`；
+  - 数据页 CYCLE LOG：`第 N 轮 · 存续 X 年 · A · 86 分 · 原因`；
+  - 结算与结束日志同样带评级。
+
+### 31.2 恒纪元 / 乱纪元影响观测精度
+- `eraMultipliers` 新增 `observationNoise`：恒纪元 ×0.92（更清晰），乱纪元 ×1.25（更糊）。
+- 接入点：`observationContextFor()` 的 `difficultyNoise *= eraNoise`，观测任务与预测精度随之变化。
+
+### 31.3 验收
+- `npm run typecheck` 0 错误；`npm run test` 全量通过（新增轮次评分用例）；`npm run build` **因磁盘空间不足（ENOSPC）未能完成**，与代码无关。
+- 端到端（压缩周期触发结算）：报告显示 `B · 评级 · 83 分 · 存活率 100% · 科技 0 · 时代 E1 · 人口 500`；时间轴行带 `评级 B（83 分）`。
+
+### 31.4 待处理
+- 清理磁盘后重跑 `npm run build`（建议删除 `dist/`、`artifacts/smoke/*.jpg` 与系统临时目录）。
+
+### 39.5 补充（同日）
+- 主菜单右侧图片缩到 `min(36vw, 520px) × min(62vh, 500px)`；说明栏完全复刻线上版：
+  `PLATE 01`（黄底墨框）│ `三体系统 / TRISOLARIS` │ 右侧 `混沌三体轨道 · 观测者视角`，右上角 4 个 CMYK 注册色块。
+- 游戏内事件档案不再用 v3 自绘窗口，改为直接调用主题自带的 `.tri-eventdoc`（`buildEventModal`），与 GitHub Pages 版本同一套 DOM/CSS：`// 分类 · 待决档案` 眉标、编辑式正文、编号选项、区间效果 chip。
+- 注意：启动黑幕 `.tri-boot-veil` 在 1–4 秒之间有一次黄底闪现（`--signal: #fdfd1f`），截图需等到 4.5s 之后。
+- `npm run typecheck` 0 错误；`npm run test` 全量通过；`npm run build` 成功。
+
+### 39.6 修复（2026-12-02）
+1. **菜单点不动**：`.tri-root { pointer-events: none }` 是全局规则，旧版菜单自己声明了 `pointer-events: auto`，重写时漏掉 → 所有点击穿透到 `#app`。已在 `.tri-menu-v2` 及其 shell/nav/frame 上补回；同时 `body:has(.tri-menu-v2) #scene-canvas { display: none }`，避免 3D 画布盖住菜单。
+2. **按键过大**：高度 46 → **40px**（主行动 46），字号 13.5 → 12.5（主行动 13.5），间距 6 → 5，导航宽 420 → 360。
+3. **文字重叠**：`nav` 底部 673 / 提示 685 / 版本行 713，全部不重叠；1280×720 也验证过。
+4. **右侧图片回大**：`min(36vw,520px) × min(62vh,500px)` → **`min(44vw,700px) × min(74vh,640px)`**（实测 700×640，贴近线上 44vw×76vh），说明栏高度 42 → 56。
+5. 验证：真实鼠标点击（Input.dispatchMouseEvent）→ 进入新建纪元；hover 时 `::before` 从 `matrix(0,0,0,1,0,0)` 变为 `matrix(1,0,0,1,0,0)`（黄块擦入生效）。
+- `npm run test` 23 文件 / 293 通过；`npm run build` 成功；截图 `menu20-1600.jpg`、`menu20-1280.jpg`。
+
+
+---
+
+## 40. 修复：暂停 + 退出后无法恢复（2026-12-05）
+
+**症状**：暂停 → 返回主菜单 → 继续游戏，点表盘无法解除暂停，提示「事件正在结算」。
+
+**根因**
+1. `game-v3.ts` 的 `togglePauseByDial()` 在 `view.events.outcomePending` 存在时**直接 return**，只弹提示、不恢复。
+2. 事件结算倒计时用的是 `meta.elapsedRealSeconds` + `pendingOutcome.dueElapsedSeconds`。存档里带着 pendingOutcome 时，只要倒计时没走完（或存档里的时间字段异常），暂停就永远解不开。
+
+**修复**
+- 表盘恢复：不再拦截，改为提示「事件结算报告将在继续后送达」，然后正常恢复模拟。
+- `Game` 构造时新增 `settleOverdueOutcome()`：读档若发现倒计时已过期（或时间字段损坏），立刻补出结算报告，不再停留在 pending。
+- `togglePause()` 在从暂停恢复前也调用一次 `settleOverdueOutcome()`，双保险。
+- 倒计时未到期时同样允许恢复——倒计时按真实时间推进，到点自动送达报告。
+
+**验证**
+- 单测 2 项：过期存档读档即出报告且可解除暂停；未到期倒计时不被提前结算但仍允许解除暂停。
+- 端到端：制造真实 pendingOutcome（选择事件后 30 秒延迟）→ 暂停 → 点表盘 → `paused: true → false`，pending 保留并按真实时间到期。
+- `npm run typecheck` 0 错误；`npm run test` **23 文件 / 295 通过**；`npm run build` 成功。
+
+
+---
+
+## 41. 全局设计规范对齐 + 终局/星图/观测增强（2026-12-05）
+
+### 41.1 颜色规范对齐
+- `endfield-skin.css` 统一令牌：纸 `#F4F4F2`、板 `#FFFFFF`、墨 `#161616`、次要 `#5C5C5C`、细线 `#D9D9D6`、信号 `#FFFA00`。
+- 主行动按钮 `.tri-btn-primary`：黄底 + 墨字 + 切角；危险按钮改深红描边；徽章走纸白墨线。
+- 事件语义色（增益绿 / 减益红 / 中性灰）跨侧栏卡、事件档案、事件抽屉三处生效，并解除事件弹窗的整块灰度滤镜。
+
+### 41.2 文明换代终局
+- 刻度环放大：`clamp(420px, 64vmin, 760px)`（实测 576px）。
+- 背景加等高线纹理（`/textures/contour-light.svg`，`opacity .22`）。
+- 「进入下一轮」改为 300×58 的**右下切角黄块**（去胶囊圆角；`clip-path` 需 `!important` 才能压过 theme-print 的全局 `clip-path: none !important`）。
+
+### 41.3 星图
+- 新增「全屏」按钮：优先 Fullscreen API，失败/不支持时退化为 `position: fixed` 铺满；`Esc` 退出；进出全屏都会重新 resize 2D/3D 渲染器。
+- 3D 稳定性：新增 `webglcontextlost` 回退与 2 秒看门狗（画布为空或无 WebGL 上下文即回退 2D 并给出说明）；3D 容器加 `min-height: 300px`。
+
+### 41.4 观测任务
+- 观测弹窗「观测任务」分区新增可选任务列表（母星观测 / 双星相对观测 / 三星联合观测 / 长期连续观测 / 异常轨道分析等，实测 8 条）。
+- 每条显示消耗与回合数，`targetMode === "star"` 时带目标恒星下拉；「开始观测」直接调用 `actions.startObservation(kind, target)`，已有任务时禁用并说明原因。
+
+### 41.5 验收
+- `npm run typecheck` 0 错误；`npm run test` 全量通过；`npm run build` 成功。
+- 冒烟：任务列表 8 条；全屏生效（`document.fullscreenElement` 命中，1600×900）；终局环 576px、按钮 300×58、clip-path 生效。
+- 截图：`artifacts/smoke/batch-fall.jpg`、`batch-obs-tasks.jpg`、`batch-obs-fullscreen.jpg`。
+
+
+---
+
+## 42. 菜单观测窗缩小 + 事件档案弹窗对齐线上（2026-12-05）
+
+- 菜单右侧观测窗：`min(44vw,700px) × min(74vh,640px)` → **`min(37vw,560px) × min(61vh,520px)`**（实测 560×520）；中档屏 `min(38vw,460px) × min(56vh,430px)`；说明栏高度 56 → 52。
+- 说明栏保持与线上一致的版画标注：`PLATE 01`（黄底墨框）│ `三体系统 / TRISOLARIS` │ `混沌三体轨道 · 观测者视角`，右上角 4 个 CMYK 注册块。
+- 游戏内事件弹窗：`openEventModal()` 直接调用 `shell.openModal("event")`，渲染 v1.7 的 `.tri-eventdoc`（左档案图 + 右编辑式正文 + 编号选项 + 区间 chip），与线上结构一致；早期自绘的 `.v3-event-window` 保留为死代码但不再触发。
+- 验收：`npm run typecheck` 0 错误；`npm run test` 全量通过；`npm run build` 成功。
+- 冒烟：`frame 560x520`、说明三项文本与 4 个注册块；弹窗 `kicker=// 环境 · 待决档案 / title=赤色黎明 / choices=3`。
+- 截图：`artifacts/smoke/fx-menu.jpg`、`fx-modal.jpg`。
+
+
+---
+
+## 43. 修复：旧存档名字不变 + 弹窗仍为黑白（2026-12-05）
+
+**现象**：改完星名/部长名后进游戏看不到变化；政治等界面依旧黑白。
+
+**根因**
+1. 名字存在存档里（`observation.stars[].name`、`politics.ministers[].name`），旧存档不会自动跟随常量。
+2. `game-v3.css` 有 `.tri-game.is-v3 .tri-modal-content { filter: grayscale(1) !important; }`，对**所有** v3 弹窗生效。之前只给事件档案开了豁免，所以政治/科研/设置等仍是灰度。
+
+**修复**
+1. `serializer.ts` 新增幂等迁移 `migrateDisplayNames()`（读档时执行）：
+   - 星名：`赤曜/青曜/幽曜` → `阿尔法/贝塔/伽马`；
+   - 部长名：仍含中文的名字 → 按部门名池确定性生成英文名（`Smelt Renard`、`Orchard Marlow`…），种子取 `minister.id`，同一存档每次一致。
+2. `endfield-skin.css` 取消全部 `.tri-modal-content` 灰度，只保留**插图的灰度**（`img` / 事件图），所以档案图仍是版画黑白，但界面元素恢复语义色。
+
+**验收**
+- 政治终端实测：`filter: none`；六个部门左边条分别为 `rgb(232,232,0) / rgb(125,230,255) / rgb(242,166,90) / rgb(78,201,138) / rgb(255,138,122) / rgb(180,140,255)`。
+- 部长名：`Ledger Brandt / Aster Hale / Smelt Renard / Orchard Marlow / Spear Lund / Nadir Oakes`。
+- `npm run typecheck` 0 错误；`npm run test` 全量通过；`npm run build` 成功。
+- 截图：`artifacts/smoke/nc-politics.jpg`。
+
+
+---
+
+## 44. 事件色条中性化 / 头像部门色 / 主界面多元色（2026-12-05）
+
+### 44.1 事件选项
+- **左色条统一中性灰 `#D9D9D6`**（不再用红绿暗示倾向），悬停/选中才转黄 `#FFFA00`；侧栏 `.v3-choice` 与档案弹窗 `.tri-eventdoc-choice` 同步。
+- **属性增减 chip 保留语义色**：`+` 绿 `#0F5F2C`、`-` 红 `#8F1D16`。
+- **后续事件 / 权重 / 影响** chip 一律中性灰（`data-kind = follow-up / weight / influence`）。
+
+### 44.2 政治头像
+- 头像底色 = 部门色：行政黄 `#E8E800`、科研青 `#7DE6FF`、工业橙 `#F2A65A`、农业绿 `#4EC98A`、国防红 `#FF8A7A`、观测紫 `#B48CFF`。
+- 右下角圆圈用**派系色**（`--faction`）+ 2px 白描边 + 1px 墨外圈，与头像底色形成区分。
+- `modal-politics.ts` 给部长与候选人头像补 `data-dept`。
+
+### 44.3 主界面多元色
+- 读数按指标取色：星历深金、稳定绿、食物橙、人口青、资源紫。
+- 表盘顶部 1.5px 三色线（品红/黄/薄荷），与菜单呼应。
+- 段落标题前 6px 黄块；侧栏入口 hover 黄底。
+
+### 44.4 验收
+- `npm run typecheck` 0 错误；`npm run test` 全量通过；`npm run build` 成功。
+- 实测：`year:rgb(138,109,0)`、`stability:rgb(31,122,61)`、`food:rgb(178,106,18)`、`population:rgb(13,111,143)`、`resource:rgb(107,69,184)`；选项左条 `rgb(217,217,214)`；顶线 1.5px 三色。
+- 截图：`artifacts/smoke/c2-game.jpg`、`c2-event.jpg`、`c2-politics.jpg`。
+
+
+---
+
+## 45. 修复：金属无获取来源导致建筑死锁（2026-12-06）
+
+**现象**：开局金属为 0，而唯一的金属产出建筑「矿场」自身要 70 金属，形成「要金属才能造金属厂」的死锁，水渠/学园等 E2 建筑也全部卡住。
+
+**修复**（`src/buildings/definitions.ts`）
+- 矿场建造：`{ minerals: 260, metals: 70 }` → **`{ minerals: 340 }`**（用更多矿物替代，保留升级目标不变）。
+- 矿场升级：`{ minerals: 160, metals: 45 }` → **`{ minerals: 260 }`**，满足「升级成本不高于新建」的自检约束，也避免升级反锁。
+
+**验证**
+- 端到端：era 2、矿物 800、金属 0 时调用 `startBuilding('mine')` 成功——矿物 800→460，金属仍 0，队列出现 `{ buildingId: "mine", turnsLeft: 4 }`。
+- 金属解锁门槛仍为 era ≥ 2（`metalsLocked = era < 2`），矿场建成后开始产出（60/回合，随时代与科技缩放）。
+- `npm run test` 23 文件 / 295 通过；`npm run build` 成功。

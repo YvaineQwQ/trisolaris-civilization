@@ -17,6 +17,7 @@ import "./menu-v2.css";
 import "./v2-neutral.css";
 // v3 主界面：黑白档案 · 表盘。
 import "./game-v3.css";
+import "./endfield-skin.css";
 import type { AppController } from "../game/viewTypes";
 import type { ScreenHandle, ScreenKind, Tone, UiContext, UiState } from "./types";
 import { createMenuScreen } from "./screen-menu";

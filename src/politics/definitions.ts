@@ -378,18 +378,50 @@ export const MINISTER_TRAIT_IDS: readonly string[] = MINISTER_TRAITS.map((t) => 
  *  4. 姓名池（选择确定性组合，保证同一 seed 生成同一批人物）
  * ------------------------------------------------------------------ */
 
+/* 部长姓名：英文名 + 部门语义。姓氏共用，名字按部门取，保证「听名字就知道管什么」。 */
 export const MINISTER_SURNAMES: readonly string[] = [
-  "陆", "沈", "韩", "顾", "叶", "程", "罗", "秦", "苏", "闻",
-  "江", "祁", "黎", "贺", "岑", "薛", "蒋", "裴", "温", "解",
-  "白", "商", "应", "钟",
+  "Ash", "Vale", "Rook", "Hale", "Lund", "Mercer", "Kerr", "Voss",
+  "Brandt", "Quill", "Sato", "Idris", "Renard", "Costa", "Weiss", "Okafor",
+  "Marlow", "Sterling", "Nash", "Ferro", "Oakes", "Lindt", "Reyes", "Kwan",
 ] as const;
 
+/** 兼容旧接口：未指定部门时的通用名池。 */
 export const MINISTER_GIVEN_NAMES: readonly string[] = [
-  "望川", "听澜", "知恒", "临渊", "秉烛", "观棋", "见微", "昭明",
-  "不器", "存真", "远舟", "启元", "载阳", "未迟", "静渊", "星野",
-  "怀瑾", "长庚", "慎行", "怀沙", "抚星", "寒松", "从简", "守拙",
-  "慕周", "青崖", "无咎", "立雪", "拾穗", "量川", "叩玄", "定山",
+  "Alden", "Brin", "Cass", "Dane", "Ellis", "Fenn", "Grey", "Hollis",
+  "Iver", "Joss", "Kade", "Lark", "Moss", "Nero", "Orin", "Pike",
+  "Quin", "Reed", "Sable", "Tarn", "Ulm", "Vane", "Wren", "Yale",
 ] as const;
+
+/**
+ * 部门专属名池：含义与职能相关。
+ * administration 行政 / science 科研 / industry 工业 / agriculture 农业 / defense 军事 / observation 观测。
+ */
+export const DEPARTMENT_GIVEN_NAMES: Record<string, readonly string[]> = {
+  administration: [
+    "Charter", "Quorum", "Mandate", "Ledger", "Protocol", "Consul", "Banner", "Cipher",
+    "Registry", "Summit", "Accord", "Doctrine", "Roll", "Seal", "Clause", "Writ",
+  ],
+  science: [
+    "Aster", "Kepler", "Lyra", "Nova", "Orion", "Sagan", "Vega", "Quasar",
+    "Prism", "Tensor", "Lambda", "Photon", "Higgs", "Euler", "Gauss", "Curie",
+  ],
+  industry: [
+    "Forge", "Girder", "Anvil", "Rivet", "Strut", "Bloom", "Coke", "Piston",
+    "Turbine", "I-beam", "Lathe", "Foundry", "Gantry", "Hoist", "Smelt", "Rig",
+  ],
+  agriculture: [
+    "Barley", "Furrow", "Harvest", "Millet", "Orchard", "Pasture", "Rye", "Silo",
+    "Terra", "Verdant", "Wheat", "Granary", "Sprout", "Loam", "Harrow", "Yield",
+  ],
+  defense: [
+    "Bastion", "Bulwark", "Rampart", "Saber", "Sentinel", "Vanguard", "Warden", "Spear",
+    "Aegis", "Garrison", "Lance", "Shield", "Trench", "Watch", "Iron", "Sortie",
+  ],
+  observation: [
+    "Lumen", "Optik", "Parallax", "Refract", "Signal", "Telescope", "Umbra", "Vista",
+    "Zenith", "Azimuth", "Corona", "Eclipse", "Halo", "Meridian", "Nadir", "Sight",
+  ],
+} as const;
 
 /* ------------------------------------------------------------------ *
  *  5. 关系五档 / 派系满意度标签

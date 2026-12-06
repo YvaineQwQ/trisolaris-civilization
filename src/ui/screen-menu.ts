@@ -4,11 +4,10 @@ import type { ScreenHandle, UiContext } from "./types";
 import { append, clear, delegate, el, on, q, qa, setText } from "./dom";
 import { icon } from "./icons";
 import { dateTime, num } from "./format";
-import { arcPath, svgEl } from "./curves";
 
 const GAME_TITLE = "三体纪元";
 const GAME_SUBTITLE = "TRISOLARIS: CIVILIZATION";
-const VERSION = "1.7.0";
+const VERSION = "1.9.0";
 
 export function createMenuScreen(ctx: UiContext): ScreenHandle {
   const root = el("div", { cls: "tri-screen tri-menu tri-menu-v2" });
@@ -16,98 +15,101 @@ export function createMenuScreen(ctx: UiContext): ScreenHandle {
   root.appendChild(fallback);
 
   const shell = el("div", { cls: "menu2-shell" });
+  /* 终末地三色细线：独立元素，避免与菜单既有的 ::before 工程网格冲突。 */
+  shell.appendChild(el("div", { cls: "menu2-tri", attrs: { "aria-hidden": "true" } }));
 
-  /* ---------- left: emblem stage ---------- */
-  const stage = el("div", { cls: "menu2-stage" });
-  const masthead = el("div", { cls: "menu2-masthead" });
+  /* ---------- 左栏：编辑式文字 ---------- */
+  const left = el("div", { cls: "menu2-left" });
+
+  const topline = el("div", { cls: "menu2-topline" });
+  const toplineMain = el("span", { cls: "menu2-topline-main" });
+  toplineMain.appendChild(el("i", { cls: "menu2-dot", attrs: { "aria-hidden": "true" } }));
+  toplineMain.appendChild(el("span", { text: "TRISOLARIS CIVILIZATION SIMULATION" }));
   append(
-    masthead,
-    el("i", { cls: "menu2-mast-mark" }),
-    el("b", { text: "TRISOLARIS CIVILIZATION SIMULATION" }),
-    el("s", { cls: "menu2-mast-rule" }),
-    el("span", { cls: "menu2-mast-edition", text: "EDITION 02 · 单机离线" }),
+    topline,
+    toplineMain,
+    el("span", { cls: "menu2-topline-meta", text: "EDITION 01 │ 单机离线" }),
   );
-  stage.appendChild(masthead);
 
-  const orbit = el("div", { cls: "menu2-orbit", attrs: { "aria-hidden": "true" } });
-  orbit.appendChild(buildOrbitRings());
-  orbit.appendChild(
+  const eyebrow = el("div", {
+    cls: "menu2-eyebrow",
+    text: "T R I S O L A R I S  //  C I V I L I Z A T I O N  S I M U L A T I O N",
+  });
+
+  const title = el("h1", { cls: "menu2-title" });
+  title.appendChild(el("span", { text: GAME_TITLE }));
+  title.appendChild(el("i", { cls: "menu2-title-slash", text: "//", attrs: { "aria-hidden": "true" } }));
+
+  const latin = el("div", { cls: "menu2-latin", text: "T R I S O L A R I S" });
+  const tagline = el("p", {
+    cls: "menu2-tagline",
+    text: "三个太阳在混沌轨道上永恒追逐。观测它，预测它，然后让文明活过下一次乱纪元。",
+  });
+
+  const chips = el("div", { cls: "menu2-chips" });
+  for (const label of ["硬科幻 · 天体力学", "单机 · 本地存档", "观测即真相"]) {
+    chips.appendChild(el("span", { cls: "menu2-chip", text: label }));
+  }
+  /* 最后一个 chip 用黄底，作为“这里最重要”的小信号。 */
+  const keyChip = chips.lastElementChild as HTMLElement | null;
+  if (keyChip) keyChip.classList.add("is-key");
+
+  const nav = el("nav", { cls: "menu2-nav", attrs: { "aria-label": "主菜单" } });
+  const newBtn = menuButton({ label: "开始新纪元", en: "NEW EPOCH", primary: true, iconName: "play" });
+  const continueBtn = menuButton({ label: "继续游戏", en: "CONTINUE", iconName: "step" });
+  const loadBtn = menuButton({ label: "读取存档", en: "LOAD ARCHIVE", iconName: "folder" });
+  const helpBtn = menuButton({ label: "游戏说明", en: "BRIEFING", iconName: "log" });
+  const creditsBtn = menuButton({ label: "制作说明", en: "CREDITS", iconName: "info" });
+  append(nav, newBtn, continueBtn, loadBtn, helpBtn, creditsBtn);
+
+  /* 只在“继续游戏”不可用时出现的一行极简提示（空字符串时 CSS 隐藏）。 */
+  const continueHint = el("p", { cls: "menu2-hint", text: "" });
+
+  const leftFoot = el("div", { cls: "menu2-leftfoot" });
+  append(
+    leftFoot,
+    el("span", { cls: "menu2-version", text: "v" + VERSION + " │ 单机离线" }),
+    el("span", { cls: "menu2-leftfoot-meta", text: "观测即真相 · 本地存档" }),
+  );
+
+  append(left, topline, el("div", { cls: "menu2-rule", attrs: { "aria-hidden": "true" } }), eyebrow, title, latin, tagline, chips, nav, continueHint, leftFoot);
+
+  /* ---------- 右栏：观测窗 ---------- */
+  const frame = el("figure", { cls: "menu2-frame" });
+  frame.appendChild(
     el("img", {
-      cls: "menu2-emblem",
+      cls: "menu2-frame-img",
       attrs: {
-        src: "./startup/council-emblem-v7.png",
-        alt: "三体纪元存续理事会徽记：三颗天体与轨道纸飞机",
+        src: "./images/v13/hero-01-observatory-ruins.jpg",
+        alt: "黄昏下的观测站废墟，三个太阳悬在地平线上",
         decoding: "async",
         draggable: "false",
       },
     }),
   );
-  stage.appendChild(orbit);
+  /* 版画角标：CMYK 注册标记（四个小色块，终末地式微彩点） */
+  const reg = el("span", { cls: "menu2-frame-reg", attrs: { "aria-hidden": "true" } });
+  for (const key of ["c", "m", "y", "k"]) {
+    reg.appendChild(el("i", { cls: "menu2-reg is-" + key }));
+  }
+  frame.appendChild(reg);
 
-  const identity = el("div", { cls: "menu2-identity" });
+  const frameCap = el("figcaption", { cls: "menu2-frame-cap" });
+  frameCap.appendChild(el("span", { cls: "menu2-frame-index", text: "PLATE 01" }));
+  frameCap.appendChild(el("span", { cls: "menu2-frame-title", text: "三体系统 / TRISOLARIS" }));
+  frameCap.appendChild(el("span", { cls: "menu2-frame-meta", text: "混沌三体轨道 · 观测者视角" }));
+  frame.appendChild(frameCap);
+
+  /* ---------- 页脚 ---------- */
+  const footer = el("div", { cls: "menu2-footer" });
   append(
-    identity,
-    el("span", { cls: "menu2-identity-rule" }),
-    el("h1", { cls: "menu2-title", text: GAME_TITLE }),
-    el("div", { cls: "menu2-title-en", text: "T R I S O L A R I S : C I V I L I Z A T I O N" }),
-    el("p", {
-      cls: "menu2-tagline",
-      text: "三个太阳在混沌轨道上永恒追逐。观测它，预测它，然后让文明活过下一次乱纪元。",
-    }),
-    buildTags(),
+    footer,
+    el("span", { text: "v" + VERSION + " │ 单机离线" }),
+    el("span", { text: "科学模型：牛顿 N 体引力 · 软化势 · 混沌敏感性" }),
+    el("span", { text: "本作设定纯属虚构" }),
   );
-  stage.appendChild(identity);
-  shell.appendChild(stage);
 
-  /* ---------- elliptical divider ---------- */
-  const divider = el("div", { cls: "menu2-divider", attrs: { "aria-hidden": "true" } });
-  divider.appendChild(el("span", { cls: "menu2-divider-arc is-main" }));
-  divider.appendChild(el("span", { cls: "menu2-divider-arc is-echo" }));
-  shell.appendChild(divider);
-
-  /* ---------- right: terminal navigation ---------- */
-  const terminal = el("div", { cls: "menu2-terminal" });
-  const termHead = el("div", { cls: "menu2-term-head" });
-  const council = el("div", { cls: "menu2-council" });
-  council.appendChild(el("span", { cls: "menu2-kicker", text: "// MAIN TERMINAL 01" }));
-  council.appendChild(el("span", { cls: "menu2-council-name", text: "纪元存续理事会" }));
-  council.appendChild(el("span", { cls: "menu2-council-en", text: "EPOCH CONTINUITY COUNCIL" }));
-  append(termHead, council);
-  terminal.appendChild(termHead);
-
-  const continueMeta = el("span", { cls: "menu2-item-sub", text: "正在扫描存档…" });
-  const loadMeta = el("span", { cls: "menu2-item-sub", text: "读取本地档案" });
-  const helpMeta = el("span", { cls: "menu2-item-sub", text: "操作 · 机制" });
-  const creditsMeta = el("span", { cls: "menu2-item-sub", text: "版本 · 致谢" });
-
-  const newItem = menuButton({ index: "01", label: "开始新纪元", en: "NEW EPOCH", primary: true });
-  const continueItem = menuButton({ index: "02", label: "继续游戏", en: "CONTINUE", side: continueMeta });
-  const loadItem = menuButton({ index: "03", label: "读取存档", en: "LOAD ARCHIVE", side: loadMeta });
-  const helpItem = menuButton({ index: "04", label: "游戏说明", en: "BRIEFING", side: helpMeta });
-  const creditsItem = menuButton({ index: "05", label: "制作说明", en: "CREDITS", side: creditsMeta });
-
-  const newBtn = newItem.btn;
-  const continueBtn = continueItem.btn;
-  const loadBtn = loadItem.btn;
-  const helpBtn = helpItem.btn;
-  const creditsBtn = creditsItem.btn;
-
-  const nav = el("nav", { cls: "menu2-nav", attrs: { "aria-label": "主菜单" } });
-  append(nav, newBtn, continueBtn, loadBtn, helpBtn, creditsBtn);
-  terminal.appendChild(nav);
-
-  const status = el("div", { cls: "menu2-status", text: "正在扫描本地存档…" });
-  terminal.appendChild(status);
-
-  const foot = el("footer", { cls: "menu2-foot" });
-  const footLeft = el("span", { cls: "menu2-foot-left" });
-  footLeft.appendChild(el("i", { cls: "menu2-foot-dot" }));
-  footLeft.appendChild(el("b", { text: "v" + VERSION }));
-  footLeft.appendChild(el("span", { text: " · OFFLINE" }));
-  append(foot, footLeft, el("span", { cls: "menu2-foot-right", text: "SCIENCE MODEL — N-BODY GRAVITY" }));
-  terminal.appendChild(foot);
-  shell.appendChild(terminal);
-
+  append(shell, left, frame, footer);
   root.appendChild(shell);
 
   const screen: ScreenHandle = {
@@ -153,22 +155,16 @@ export function createMenuScreen(ctx: UiContext): ScreenHandle {
     return false;
   }
 
-  function setStatus(text: string, tone?: "warn" | "danger" | "ok"): void {
-    setText(status, text);
-    status.dataset.tone = tone ?? "";
-  }
-
   async function refreshSaves(): Promise<void> {
     try {
       saves = await ctx.host.listSaves();
       savesLoaded = true;
       saves.sort((a, b) => b.savedAt - a.savedAt);
       updateContinueState();
-      setStatus(saves.length > 0 ? "检测到 " + saves.length + " 个本地存档槽位" : "暂无本地存档 · 开始新纪元以创建第一个存档");
     } catch (error) {
       savesLoaded = true;
       updateContinueState();
-      setStatus("存档索引读取失败：" + messageOf(error), "warn");
+      console.warn("[trisolaris] 存档索引读取失败", error);
     }
   }
 
@@ -177,25 +173,25 @@ export function createMenuScreen(ctx: UiContext): ScreenHandle {
     if (game) {
       continueBtn.disabled = false;
       continueBtn.title = "返回当前进行中的纪元";
-      continueMeta.textContent = "进行中的纪元";
+      setText(continueHint, "");
       return;
     }
     if (!savesLoaded) {
       continueBtn.disabled = true;
       continueBtn.title = "正在扫描存档…";
-      continueMeta.textContent = "正在扫描存档…";
+      setText(continueHint, "正在扫描存档…");
       return;
     }
     if (saves.length === 0) {
       continueBtn.disabled = true;
       continueBtn.title = "没有可继续的游戏或存档";
-      continueMeta.textContent = "无可用存档";
+      setText(continueHint, "暂无可用存档");
       return;
     }
     const latest = saves[0];
     continueBtn.disabled = false;
-    continueBtn.title = "读取最近存档：星历 " + Math.round(latest.year) + " 年 · " + latest.name;
-    continueMeta.textContent = "第 " + latest.era + " 纪元 · 星历 " + Math.round(latest.year) + " 年";
+    continueBtn.title = "读取最近存档：第 " + latest.era + " 纪元 · 星历 " + Math.round(latest.year) + " 年 · " + latest.name;
+    setText(continueHint, "");
   }
 
   function activeGameSafe(): boolean {
@@ -211,13 +207,9 @@ export function createMenuScreen(ctx: UiContext): ScreenHandle {
       ctx.setScreen("game");
       return;
     }
-    if (!savesLoaded) {
-      setStatus("正在扫描存档，请稍候…");
-      return;
-    }
+    if (!savesLoaded) return;
     if (saves.length === 0) return;
     const latest = saves[0];
-    setStatus("正在读取存档「" + latest.name + "」…");
     continueBtn.disabled = true;
     try {
       const ok = await ctx.host.loadSave(latest.id);
@@ -225,11 +217,11 @@ export function createMenuScreen(ctx: UiContext): ScreenHandle {
         ctx.notify("已载入存档「" + latest.name + "」", "ok");
         ctx.setScreen("game");
       } else {
-        setStatus("读档失败：存档可能已损坏", "danger");
+        ctx.notify("读档失败：存档可能已损坏", "danger");
         continueBtn.disabled = false;
       }
     } catch (error) {
-      setStatus("读档异常：" + messageOf(error), "danger");
+      ctx.notify("读档异常：" + messageOf(error), "danger");
       continueBtn.disabled = false;
     }
   }
@@ -445,62 +437,25 @@ export function createMenuScreen(ctx: UiContext): ScreenHandle {
   }
 
 
-  function buildTags(): HTMLElement {
-    const tags = el("div", { cls: "menu2-tags" });
-    for (const text of ["硬科幻 · 天体力学", "单机 · 本地存档", "观测即真相"]) {
-      const tag = el("span", { cls: "menu2-tag" });
-      tag.appendChild(el("i", { cls: "menu2-tag-dot" }));
-      tag.appendChild(el("span", { text }));
-      tags.appendChild(tag);
-    }
-    return tags;
-  }
-
+  /** 功能键：左图标 + 中文/英文上下排 + 右侧箭头；主行动为墨底块。 */
   function menuButton(options: {
-    index: string;
     label: string;
     en: string;
     primary?: boolean;
-    side?: HTMLElement;
-  }): { btn: HTMLButtonElement; side: HTMLElement } {
+    iconName?: string;
+  }): HTMLButtonElement {
     const btn = el("button", {
       cls: "menu2-item" + (options.primary ? " is-primary" : ""),
       attrs: { type: "button" },
     });
-    btn.appendChild(el("span", { cls: "menu2-item-idx", text: options.index }));
+    const mark = el("span", { cls: "menu2-item-icon", attrs: { "aria-hidden": "true" } });
+    if (options.iconName) mark.appendChild(icon(options.iconName, 14));
     const main = el("span", { cls: "menu2-item-main" });
     main.appendChild(el("span", { cls: "menu2-item-label", text: options.label }));
     main.appendChild(el("span", { cls: "menu2-item-en", text: options.en }));
-    btn.appendChild(main);
-    const side = el("span", { cls: "menu2-item-side" });
-    if (options.side) side.appendChild(options.side);
-    if (options.primary) {
-      const chapter = el("span", { cls: "menu2-item-chapter", attrs: { "aria-hidden": "true" } });
-      chapter.appendChild(icon("play", 12));
-      side.appendChild(chapter);
-    }
-    btn.appendChild(side);
-    return { btn, side };
-  }
-
-  function buildOrbitRings(): SVGSVGElement {
-    const svg = svgEl("svg", { viewBox: "0 0 760 760", "aria-hidden": "true", focusable: "false" });
-    const c = 380;
-    const hair = svgEl("circle", { cx: c, cy: c, r: 330, fill: "none", stroke: "#f2f3f4", "stroke-opacity": ".10", "stroke-width": "1" });
-    const ticks = svgEl("circle", {
-      cx: c, cy: c, r: 356, fill: "none", stroke: "#f2f3f4", "stroke-opacity": ".20",
-      "stroke-width": "9", pathLength: "360", "stroke-dasharray": "1 5", "stroke-linecap": "butt",
-      transform: "rotate(-90 380 380)",
-    });
-    const outer = svgEl("circle", { cx: c, cy: c, r: 374, fill: "none", stroke: "#f2f3f4", "stroke-opacity": ".08", "stroke-width": "1" });
-    const arcA = svgEl("path", { d: arcPath(c, c, 366, 12, 76), fill: "none", stroke: "#f2f3f4", "stroke-opacity": ".34", "stroke-width": "3" });
-    const arcB = svgEl("path", { d: arcPath(c, c, 366, 196, 44), fill: "none", stroke: "#f2f3f4", "stroke-opacity": ".16", "stroke-width": "3" });
-    const cardinal = svgEl("g", { fill: "none", stroke: "#f2f3f4", "stroke-opacity": ".30", "stroke-width": "1" });
-    for (const [x1, y1, x2, y2] of [[380, 20, 380, 42], [380, 718, 380, 740], [20, 380, 42, 380], [718, 380, 740, 380]]) {
-      cardinal.appendChild(svgEl("path", { d: "M " + x1 + " " + y1 + " L " + x2 + " " + y2 }));
-    }
-    append(svg, hair, ticks, outer, arcA, arcB, cardinal);
-    return svg as unknown as SVGSVGElement;
+    const arrow = el("span", { cls: "menu2-item-arrow", text: "→", attrs: { "aria-hidden": "true" } });
+    append(btn, mark, main, arrow);
+    return btn;
   }
 
   return screen;

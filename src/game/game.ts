@@ -10,10 +10,17 @@ import {
 } from "../core/constants";
 import { GameLog } from "../core/logger";
 import type {
-  DepartmentId, GameState, LogEntry, ObservationKind, ResearchCategory, ResourceId, StarId, StarTarget,
-  TechSchool,
+  CycleRecord, DepartmentId, GameState, LogEntry, ObservationKind, ResearchCategory, ResourceId, StarId,
+  StarTarget, TechSchool,
 } from "../core/types";
 import { stepPhysics } from "../physics/nbody";
+import { eraMultipliers } from "../environment/era";
+import {
+  advanceCycle, carryEventChains, closeCycle, CYCLE_SETTLE_TURNS, cycleSettlePressure,
+  ensureCycleState, inheritRatioForGrade, inheritResources, scoreCycle,
+} from "../civilization/cycle";
+import type { CycleScore } from "../civilization/cycle";
+import { drawCycleCause, formatCycleEndReason } from "../civilization/cycle-causes";
 import { updateEnvironment } from "../environment/climate";
 import {
   accumulateHazardTick, crisisPenalty, resolveHazardTurn, updateCrises,
@@ -50,12 +57,16 @@ import { parseGameFile } from "../save/serializer";
 import {
   acknowledgeEventOutcome, getActiveEvent, maybeTriggerEvent, resolveEventChoice, updateEventOutcome,
 } from "../events";
+import { POLITICS_EVENT_INTERVAL_YEARS, pickPoliticsEvent } from "../events/politics-events";
 import {
   appointMinister as appointPoliticsMinister,
   dismissMinister as dismissPoliticsMinister,
   holdSummit as holdPoliticsSummit,
   mediateMinisters as mediatePoliticsMinisters,
   politicsTurn,
+  replaceAllMinisters as replacePoliticsMinisters,
+  politicsBuffEffects,
+  tickPoliticsBuffs,
 } from "../politics";
 import type {
   GameActions, GameApi, RenderScene, RenderScene3D, SaveResult, SaveSlotMeta,
@@ -100,6 +111,7 @@ export class Game implements GameApi, GameActions {
   private lastPredictionYear = -100;
   private lastAutosaveTurn = 0;
   private lastAutosaveReal = 0;
+  private lastPoliticsSlot = 0;
   private startedAt = Date.now();
   private readonly host: GameHost;
   private saveBusy = false;
@@ -117,6 +129,26 @@ export class Game implements GameApi, GameActions {
     // Fresh games start running so the sky is alive; loaded saves resume paused.
     this.paused = options?.startPaused ?? true;
     this.lastAutosaveReal = Date.now();
+
+    /* 读档自愈：结算倒计时按真实时间推进。旧存档若带着已过期（或时间字段损坏）的
+       pendingOutcome，会在“暂停 → 退出 → 继续”后永远卡在「事件正在结算」，
+       这里立刻补一次结算，把它推进到报告。 */
+    const meta = this.state.meta;
+    if (!Number.isFinite(meta.elapsedRealSeconds) || meta.elapsedRealSeconds < 0) {
+      meta.elapsedRealSeconds = 0;
+    }
+    this.settleOverdueOutcome();
+  }
+
+  /** 若延迟结算已过期，立刻生成报告（幂等，可安全重复调用）。 */
+  private settleOverdueOutcome(): void {
+    const pending = this.state.events?.pendingOutcome ?? null;
+    if (!pending) return;
+    const due = Number(pending.dueElapsedSeconds);
+    const elapsed = Number(this.state.meta.elapsedRealSeconds);
+    if (Number.isFinite(due) && Number.isFinite(elapsed) && due <= elapsed + 1e-6) {
+      updateEventOutcome(this.state.events, elapsed);
+    }
   }
 
   /* ------------------------------------------------------------------ *
@@ -181,11 +213,92 @@ export class Game implements GameApi, GameActions {
    *  TURN RESOLUTION                                                    *
    * ------------------------------------------------------------------ */
 
+  /** 给一条周期记录打评级（存活率 55 + 科技 2/项 + 时代 6/级 + 人口对数 8）。 */
+  private applyCycleScore(record: CycleRecord): CycleScore {
+    const s = this.state;
+    const score = scoreCycle({
+      survivedYears: record.survivedYears,
+      targetYears: record.targetYears,
+      techs: s.tech.researched.length,
+      era: s.civ.era,
+      population: s.civ.population,
+    });
+    record.grade = score.grade;
+    record.points = score.points;
+    record.detail = score.detail;
+    return score;
+  }
+
+  /**
+   * Phase 3.4 文明换代：资源按上一轮评级继承（S 90% / A 85% / B 80% / C 75% / D 70%），
+   * 科技档案完全保留，六部门部长全部更换；人口与稳定度不做重置。
+   */
+  private applyCycleSuccession(year: number, turn: number, grade?: string): void {
+    const s = this.state;
+    const ratio = inheritRatioForGrade(grade);
+    inheritResources((s.civ.resources ?? {}) as Record<string, { amount: number; capacity: number }>, ratio);
+    if (s.politics) replacePoliticsMinisters(s.politics, year, turn);
+
+    /* 跨代事件链：上一代未处理的抉择作废，已排期的链只保留最后 3 条作为余波。 */
+    if (s.events) {
+      s.events.pending = [];
+      s.events.pendingOutcome = null;
+      s.events.outcomeReport = null;
+      const carried = carryEventChains(s.events.chainQueue);
+      s.events.chainQueue = carried;
+      this.log.add(
+        "civilization",
+        "info",
+        "换代清点：上一代未处理的抉择作废，事件链保留 " + carried.length + " 条作为余波。",
+        year,
+        turn,
+      );
+    }
+
+    this.log.add(
+      "civilization",
+      "success",
+      "文明换代：上一轮评级 " + (grade ?? "—") + "，资源保留 " + Math.round(ratio * 100)
+        + "%，科技档案完整继承，六部门部长全部更换。"
+        + "接下来 " + Math.round(CYCLE_SETTLE_TURNS * TURN_YEARS * 10) / 10 + " 年处于过渡期，稳定度与人口会缓慢回稳。",
+      year,
+      turn,
+    );
+  }
+
   private resolveTurn(): void {
     const s = this.state;
     if (s.gameOver) return;
     const year = s.meta.calendarStartYear + s.yearsElapsed;
     const turn = s.civ.turn + 1;
+
+    /* Phase 3：文明结算周期只记录不重置；旧存档缺失时按 seed 惰性补建。 */
+    s.cycle = ensureCycleState(s.cycle, s.meta.seed);
+    const cycleRecord = advanceCycle(s.cycle, year, s.meta.seed);
+    if (cycleRecord) {
+      const score = this.applyCycleScore(cycleRecord);
+      /* 换代叙事：按 seed + 轮次确定性抽一条毁灭原因，覆盖「周期届满」这种干巴巴的写法。 */
+      const previous = s.cycle.records[s.cycle.records.length - 2];
+      const cause = drawCycleCause({
+        seed: s.meta.seed,
+        index: cycleRecord.index,
+        era: s.civ.era,
+        previousCauseId: previous?.causeId ?? null,
+      });
+      cycleRecord.causeId = cause.id;
+      cycleRecord.causeTitle = cause.title;
+      cycleRecord.causeCategory = cause.category;
+      cycleRecord.causeDetail = cause.detail;
+      cycleRecord.causeIllustration = cause.illustration;
+      cycleRecord.endReason = formatCycleEndReason(cause);
+      this.log.add(
+        "civilization",
+        "success",
+        `文明第 ${cycleRecord.index} 轮存续 ${cycleRecord.survivedYears} 年（目标 ${cycleRecord.targetYears} 年），${cycleRecord.endReason}，星历 ${Math.round(cycleRecord.endedYear)} 年，评级 ${score.grade}（${score.points} 分）。第 ${s.cycle.index} 轮开始，目标 ${Math.round(s.cycle.targetYears)} 年。`,
+        year,
+        turn,
+      );
+    }
     if (s.events && Array.isArray(s.events.pending) && s.events.pending.length > 0) {
       this.paused = true;
       return;
@@ -224,7 +337,10 @@ export class Game implements GameApi, GameActions {
       techMult.industry *= politicsEffects.industryMultiplier;
       techMult.agriculture *= politicsEffects.agricultureMultiplier;
     }
-    const academyResearchSpeed = 1 + (buildingEffects.researchSpeed ?? 0);
+    /* Phase 3.5：纪元倍率同时作用于科研与建造（恒纪元加速、乱纪元拖慢）。 */
+    const eraFx = eraMultipliers(s.environment.surfaceTempC);
+    const polFx = politicsBuffEffects(s.politics);
+    const academyResearchSpeed = (1 + (buildingEffects.researchSpeed ?? 0)) * eraFx.research * polFx.research;
     let researchSpent = 0;
     let researchCompleted: string | null = null;
     if (s.tech.activeTech) {
@@ -237,7 +353,7 @@ export class Game implements GameApi, GameActions {
     }
 
     // 2) Construction progress (industry accelerated).
-    const buildSpeed = constructionSpeed(s.civ, techMult.industry);
+    const buildSpeed = constructionSpeed(s.civ, techMult.industry) * eraFx.construction * polFx.construction;
     const construction = advanceConstruction(s.buildings, s.civ, 1, buildSpeed);
     const completedDefs = construction.completedIds;
 
@@ -304,6 +420,7 @@ export class Game implements GameApi, GameActions {
 
     // 7) Civilization economy turn.
     const penalties = crisisPenalty(s.hazards);
+    /* Phase 3.5：恒纪元 / 乱纪元不再只是标签，直接进入本回合的经济乘数链。 */
     const defeatBefore = checkDefeat(s.civ, s.environment);
     const hasPlanetEngine = planetEngineReady(s.civ, s.buildings, s.tech);
     const turnCtx = assembleTurnContext({
@@ -314,9 +431,10 @@ export class Game implements GameApi, GameActions {
       techEffects,
       techMultipliers: techMult,
       crisis: {
-        foodMultiplier: hazardResult.crisis.foodMultiplier * penalties.foodMultiplier,
-        energyDemandMultiplier: hazardResult.crisis.energyDemandMultiplier * penalties.energyDemandMultiplier,
-        stabilityPenalty: hazardResult.crisis.stabilityPenalty + penalties.stabilityPenalty
+        foodMultiplier: hazardResult.crisis.foodMultiplier * penalties.foodMultiplier * eraFx.food,
+        energyDemandMultiplier:
+          hazardResult.crisis.energyDemandMultiplier * penalties.energyDemandMultiplier * eraFx.energyDemand,
+        stabilityPenalty: hazardResult.crisis.stabilityPenalty + penalties.stabilityPenalty + eraFx.stability - polFx.stability
           - (politicsEffects?.stabilityDelta ?? 0)
           - (techEffects.stabilityBonus ?? 0),
         disasterDamage: 0,
@@ -366,6 +484,17 @@ export class Game implements GameApi, GameActions {
     this.maybeAdvanceEra(year, s.civ.turn);
     this.lockUnavailableResources();
 
+    /* Phase 3.4：文明换代（资源继承 80% / 科技不变 / 部长全部更换）。 */
+    if (cycleRecord && s.civ.alive) this.applyCycleSuccession(year, turn, cycleRecord.grade);
+
+    /* 换代软着陆：过渡期内稳定度与人口缓慢承压，而不是一次性断崖。 */
+    if (s.cycle && (s.cycle.settleTurns ?? 0) > 0) {
+      const pressure = cycleSettlePressure(s.cycle.settleTurns ?? 0);
+      s.civ.stability = Math.max(0, Math.min(100, s.civ.stability - pressure.stability));
+      s.civ.population = Math.max(0, s.civ.population * (1 - pressure.population));
+      s.cycle.settleTurns = Math.max(0, (s.cycle.settleTurns ?? 0) - 1);
+    }
+
     // 10) Keep the player's forecast fresh (throttled for performance).
     if (s.observation.level >= 3 && s.observation.playerModel?.valid && s.yearsElapsed - this.lastPredictionYear >= 2) {
       this.lastPredictionYear = s.yearsElapsed;
@@ -392,6 +521,19 @@ export class Game implements GameApi, GameActions {
     if (report.collapsed && report.collapseReason) {
       this.finishGame(false, "文明终结", report.collapseReason, "collapse");
       return;
+    }
+
+    /* 政治事件：独立节拍（随机事件间隔 × 2），与随机事件共用同一套待决/结算/档案机制。 */
+    if (s.events && s.politics) {
+      tickPoliticsBuffs(s.politics, TURN_YEARS);
+      const slot = Math.floor(s.yearsElapsed / POLITICS_EVENT_INTERVAL_YEARS);
+      if (slot > this.lastPoliticsSlot
+        && s.events.pending.length === 0 && !s.events.pendingOutcome && !s.events.outcomeReport) {
+        this.lastPoliticsSlot = slot;
+        const def = pickPoliticsEvent(s.meta.seed, slot);
+        s.events.pending = [{ defId: def.id, triggerTurn: turn, triggerYear: year, context: "联合政府议程" }];
+        this.addLog("event", "info", "政治议程：《" + def.title + "》");
+      }
     }
 
     // 11.5) Random event roll. v1.6：事件只打开非阻塞抽屉，不暂停模拟，
@@ -494,6 +636,21 @@ export class Game implements GameApi, GameActions {
     s.endingText = text;
     this.paused = true;
     const year = s.meta.calendarStartYear + s.yearsElapsed;
+    /* 文明史收尾：把当前轮归档，时间轴能看到这一轮如何结束。 */
+    if (s.cycle) {
+      const lastCycle = closeCycle(s.cycle, year, victory ? "文明完成使命" : title);
+      if (lastCycle) {
+        const score = this.applyCycleScore(lastCycle);
+        this.log.add(
+          "civilization",
+          victory ? "success" : "critical",
+          "第 " + lastCycle.index + " 轮文明在 " + Math.round(lastCycle.endedYear) + " 年结束，存续 "
+            + lastCycle.survivedYears + " 年，评级 " + score.grade + "（" + score.points + " 分）。",
+          year,
+          s.civ.turn,
+        );
+      }
+    }
     this.log.add("ending", victory ? "success" : "critical", `【${title}】${text}`, year, s.civ.turn);
     this.state.log = this.log.all();
     this.state.nextLogId = this.log.lastId;
@@ -553,6 +710,8 @@ export class Game implements GameApi, GameActions {
 
   togglePause(): void {
     if (this.state.gameOver) return;
+    /* 恢复前先把已经到期的结算补上，避免暂停解锁后仍被旧倒计时挡住。 */
+    if (this.paused) this.settleOverdueOutcome();
     this.paused = !this.paused;
     this.yearDebt = 0;
   }

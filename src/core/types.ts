@@ -814,6 +814,29 @@ export interface PoliticsState {
   lastSummitTurn: number;
   history: PoliticsLogEntry[];
   nextHistoryId: number;
+  /** 政治事件带来的长期 buff（旧存档缺省为空）。 */
+  buffs?: PoliticsBuff[];
+}
+
+/** 政治事件给出的长期增益/减益。 */
+export interface PoliticsBuffSeed {
+  id: string;
+  label: string;
+  tone: "gain" | "loss";
+  /** 持续年数。 */
+  years: number;
+  effects: {
+    /** 每回合稳定度增减。 */
+    stability?: number;
+    /** 科研速度乘数（1.08 表示 +8%）。 */
+    research?: number;
+    /** 建造速度乘数。 */
+    construction?: number;
+  };
+}
+
+export interface PoliticsBuff extends PoliticsBuffSeed {
+  yearsLeft: number;
 }
 
 /** ---------------------------------------------------------------- *
@@ -867,6 +890,8 @@ export interface EventChoiceDef {
   requirements?: EventRequirement;
   effects: EventEffects;
   outcome: string;
+  /** 政治事件专用：选择后附加的长期 buff。 */
+  politicsBuff?: PoliticsBuffSeed;
 }
 
 export interface EventFollowUpDef {
@@ -904,6 +929,12 @@ export interface PendingEventState {
   triggerYear: number;
   context: string;
   dueTurn?: number;
+  /** 事件链：根事件 id（独立事件为空）。 */
+  chainId?: string;
+  /** 事件链幕次：根事件为 1，后续每幕 +1。 */
+  stage?: number;
+  /** 事件链：上一幕的事件 id。 */
+  fromEventId?: string;
 }
 
 export interface EventHistoryEntry {
@@ -918,6 +949,10 @@ export interface EventHistoryEntry {
   outcome: string;
   illustration: string;
   effectsSummary: string;
+  /** 事件链根事件 id（独立事件为空）。 */
+  chainId?: string;
+  /** 事件链幕次（根事件为 1）。 */
+  stage?: number;
 }
 
 /** 事件选项的量化影响（选择前预估 / 结算后实际值共用）。 */
@@ -1029,6 +1064,37 @@ export interface LogEntry {
   message: string;
 }
 
+/** 已结束的一轮文明（Phase 3 结算周期）。 */
+export interface CycleRecord {
+  index: number;
+  startedYear: number;
+  endedYear: number;
+  survivedYears: number;
+  targetYears: number;
+  endReason: string;
+  /** 结算评级（S/A/B/C/D）与得分；旧存档缺失时 UI 兜底显示 —。 */
+  grade?: string;
+  points?: number;
+  /** 评级明细，例如「存活率 78% · 科技 12 · 时代 E3 · 人口 2400」。 */
+  detail?: string;
+  /** 毁灭原因（换代演出与编年史用）；旧存档缺失时回退到 endReason。 */
+  causeId?: string;
+  causeTitle?: string;
+  causeCategory?: string;
+  causeDetail?: string;
+  causeIllustration?: string;
+}
+
+/** 文明结算周期状态：记录、推进与换代后的软着陆过渡。 */
+export interface CycleState {
+  index: number;
+  startedYear: number;
+  targetYears: number;
+  records: CycleRecord[];
+  /** 换代后剩余的过渡回合数（稳定度/人口缓慢回稳）；旧存档缺失时视为 0。 */
+  settleTurns?: number;
+}
+
 export interface GameState {
   version: number;
   meta: GameMeta;
@@ -1043,6 +1109,8 @@ export interface GameState {
   politics?: PoliticsState;
   /** v1.3 随机事件状态（待处理事件/历史/概率修正）。 */
   events?: EventState;
+  /** Phase 3 文明结算周期（旧存档缺失时按 seed 惰性补建）。 */
+  cycle?: CycleState;
   log: LogEntry[];
   nextLogId: number;
   /** Simulated years advanced since start. */

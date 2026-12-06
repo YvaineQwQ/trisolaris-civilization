@@ -239,6 +239,7 @@ export function buildPoliticsModal(shell: GameShell, _close: () => void): ModalI
   function renderMinister(minister: MinisterView, department: DepartmentPoliticalView, politics: PoliticsView): HTMLElement {
     const wrap = el("div", { cls: "tri-pol-minister" });
     const avatar = el("div", { cls: "tri-pol-avatar", attrs: { title: minister.summary } });
+    avatar.dataset.dept = department.id;
     avatar.style.setProperty("--faction", minister.factions[0]?.color ?? "#888");
     if (minister.factions[1]) avatar.style.setProperty("--faction2", minister.factions[1].color);
     avatar.appendChild(el("span", { cls: "tri-pol-avatar-initial", text: minister.name.slice(0, 1) }));
@@ -323,6 +324,7 @@ export function buildPoliticsModal(shell: GameShell, _close: () => void): ModalI
     for (const candidate of politics.candidates.slice(0, 6)) {
       const row = el("div", { cls: "tri-pol-candidate" });
       const avatar = el("div", { cls: "tri-pol-avatar tri-pol-avatar-sm", attrs: { title: candidate.summary } });
+      avatar.dataset.dept = candidate.department;
       avatar.style.setProperty("--faction", candidate.factions[0]?.color ?? "#888");
       if (candidate.factions[1]) avatar.style.setProperty("--faction2", candidate.factions[1].color);
       avatar.appendChild(el("span", { cls: "tri-pol-avatar-initial", text: candidate.name.slice(0, 1) }));

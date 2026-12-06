@@ -86,7 +86,8 @@ async function main() {
         res.writeHead(200, {
           "Content-Type": MIME[extname(filePath).toLowerCase()] || "application/octet-stream",
           "Content-Length": stat.size,
-          "Cache-Control": filePath.endsWith("index.html") ? "no-cache" : "public, max-age=3600",
+          // index.html 必须 no-store：否则浏览器可能复用旧页面，继续加载旧的哈希资源。
+          "Cache-Control": filePath.endsWith("index.html") ? "no-store, must-revalidate" : "public, max-age=3600",
         });
         createReadStream(filePath).pipe(res);
       } catch {

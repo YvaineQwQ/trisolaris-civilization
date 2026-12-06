@@ -22,6 +22,7 @@
  * ============================================================================
  */
 import "./startup.css";
+import "../ui/endfield-skin.css";
 import { StartupAudio } from "./audio";
 import { STARTUP_MARKUP } from "./markup";
 import { StartupScene } from "./scene";

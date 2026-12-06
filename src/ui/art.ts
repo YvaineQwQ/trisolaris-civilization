@@ -72,10 +72,10 @@ export const ART = {
   star(id: string): string {
     const key = id.trim().toLowerCase();
     if (key !== "a" && key !== "b" && key !== "c") return "";
-    return "images/star-" + key + ".png";
+    return "images/star-" + key + ".webp";
   },
 
-  planet: "images/planet.png",
+  planet: "images/planet.webp",
 } as const;
 
 /**

@@ -75,8 +75,9 @@ body.tri-v3-body #app { background: #f4f4f2; }
 .v3-data-window { fill: #efefed; fill-opacity: .85; stroke: none; }
 
 .v3-datum { position: absolute; width: 74px; transform: translate(-50%, -50%); text-align: center; z-index: 8; pointer-events: none; }
-.v3-datum-value { font-family: var(--font-tech, monospace); font-size: 14.5px; line-height: 1; color: #141414; letter-spacing: .02em; }
-.v3-datum-label { margin-top: 5px; font-family: var(--font-tech, monospace); font-size: 5.8px; letter-spacing: .1em; text-transform: uppercase; color: #8b8b87; white-space: nowrap; }
+/* 数字用等宽/科技字体，中文（“万”“/ 轮次”）回落到内置黑体，不落到系统宋体。 */
+.v3-datum-value { font-family: var(--font-tech, monospace), "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif; font-size: 14.5px; line-height: 1; color: #141414; letter-spacing: .02em; }
+.v3-datum-label { margin-top: 5px; font-family: var(--font-tech, monospace), "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif; font-size: 5.8px; letter-spacing: .1em; text-transform: uppercase; color: #8b8b87; white-space: nowrap; }
 .v3-datum-sub { margin-top: 2px; font-size: 8px; letter-spacing: .08em; color: #4b4b49; white-space: nowrap; }
 
 /* ---------------- era chip ---------------- */
@@ -376,16 +377,19 @@ body.tri-v3-body #app { background: #f4f4f2; }
 
 /* ---------------- top readouts: move up, enlarge, clickable ---------------- */
 .v3-datum {
-  width: 92px; z-index: 10; pointer-events: auto; cursor: pointer;
+  /* 半径 372、12.7° 间距：相邻盒心水平差约 70.8px；盒宽 68px 保证矩形与悬停边框都不相交。 */
+  width: 68px; box-sizing: border-box; z-index: 10; pointer-events: auto; cursor: pointer;
   padding: 4px 2px 5px; border: 1px solid transparent;
   transition: border-color .18s ease, background-color .18s ease;
 }
 .v3-datum:hover, .v3-datum:focus-visible {
   border-color: rgba(20,20,20,.28); background: rgba(244,244,242,.72); outline: none;
 }
-.v3-datum-value { font-size: 21px; }
-.v3-datum-label { margin-top: 4px; font-size: 8.6px; }
-.v3-datum-sub { margin-top: 2px; font-size: 10.5px; }
+.v3-datum-value { font-size: 20.5px; white-space: nowrap; }
+.v3-datum-label { margin-top: 3px; font-size: 7.6px; letter-spacing: .02em; }
+.v3-datum-sub { margin-top: 2px; font-size: 9.8px; }
+/* 兜底：极端文案（长纪元名 / 六位数人口）截断而不是压到相邻块上。 */
+.v3-datum-value, .v3-datum-label, .v3-datum-sub { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .v3-datum-cue {
   position: absolute; left: 50%; bottom: -13px; transform: translateX(-50%);
   font-family: var(--font-tech, monospace); font-size: 7.5px; letter-spacing: .08em;
@@ -655,7 +659,6 @@ body.tri-v3-body #app { background: #f4f4f2; }
 /* ---------------- subpages: readability + hover inversion ---------------- */
 .tri-game.is-v3 .tri-modal-title-text h2 { font-size: 22px; }
 .tri-game.is-v3 .tri-modal-title-text .tri-kicker { font-size: 9px; }
-.tri-game.is-v3 .tri-modal-content { zoom: 1.18; }
 .tri-game.is-v3 .tri-modal-head { min-height: 54px; }
 .tri-game.is-v3 .tri-modal-foot { font-size: 9px; }
 .tri-game.is-v3 .tri-modal-content > * { animation: v3-page-in .3s cubic-bezier(.16,1,.3,1) both; }
@@ -724,7 +727,6 @@ body.tri-v3-body #app { background: #f4f4f2; }
 .tri-newgame .tri-preview-status[data-tone="danger"],
 .tri-newgame .tri-class-name[data-kind="chaotic"],
 .tri-newgame .tri-class-name[data-kind="extreme"] { color: #3f3f3c !important; }
-.tri-newgame .tri-preview-stage canvas { filter: grayscale(1) contrast(1.05); }
 .tri-boot-fill { background: #f4f4f2 !important; }
 .tri-newgame .tri-newgame-heading h1 { font-size: 34px; }
 .tri-newgame .tri-newgame-sub { font-size: 12.5px; }
@@ -758,9 +760,9 @@ body.tri-v3-body #app { background: #f4f4f2; }
 .v3-load-block { fill: #dfdbd5; }
 .v3-shell.is-loading .v3-load-ring { opacity: 1; }
 .v3-shell.is-loading .v3-load-block { fill: #d8d4cf; }
-.v3-datum-value { font-size: 21.5px; }
-.v3-datum-label { font-size: 8.8px; }
-.v3-datum-sub { font-size: 10.8px; }
+.v3-datum-value { font-size: 20.5px; }
+.v3-datum-label { font-size: 8.4px; }
+.v3-datum-sub { font-size: 9.8px; }
 
 .tri-newgame .tri-preview-cta {
   position: sticky; bottom: -18px; z-index: 4;
@@ -803,20 +805,22 @@ body.tri-v3-body #app { background: #f4f4f2; }
 .v3-forecast-bottom i { font-style: normal; }
 
 /* old subpages: neutral monochrome + larger content */
-.tri-game.is-v3 .tri-modal-content { filter: grayscale(1); zoom: 1.3; }
+.tri-game.is-v3 .tri-modal-content { filter: grayscale(1); }
 .tri-game.is-v3 .tri-modal-content .tri-btn, 
 .tri-game.is-v3 .tri-modal-content button { transition: background-color .18s ease, color .18s ease, border-color .18s ease; }
 
-/* new game preview: force monochrome */
-.tri-newgame .tri-preview-stage { filter: grayscale(1) contrast(1.04); }
+/* new game preview: 星图保留恒星本色（不再强制黑白） */
 
 /* event art parent grayscale (belt and braces) */
 .v3-event-window-art img { filter: grayscale(1) !important; }
 
 
 /* v4: theme-print globally disables filter/animation with !important; re-enable explicit v4 effects */
-.tri-newgame .tri-preview-stage { filter: grayscale(1) contrast(1.04) !important; }
-.tri-game.is-v3 .tri-modal-content { filter: grayscale(1) !important; zoom: 1.3; }
+.tri-newgame .tri-preview-stage { filter: none !important; }
+.tri-game.is-v3 .tri-modal-content { filter: grayscale(1) !important; zoom: 1 !important; }
+/* 观测页：灰度只作用于版块，星图（tri-star-section）保留恒星本色。 */
+.tri-game.is-v3 .tri-modal-observatory .tri-modal-content { filter: none !important; }
+.tri-game.is-v3 .tri-modal-observatory .tri-observatory > *:not(.tri-star-section) { filter: grayscale(1) !important; }
 .v3-event-window-art { filter: grayscale(1) !important; }
 .v3-shell.is-loading .v3-dial-static { animation: v3-tick-read var(--load-dur, 1100ms) cubic-bezier(.65,0,.35,1) forwards !important; }
 .v3-event-modal.is-opening .v3-event-window,
@@ -923,3 +927,1146 @@ body.tri-v3-body #app { background: #f4f4f2; }
 .v3-event-side .v3-event-window-choicehead em { font-size: 10.5px !important; color: #4b4b49 !important; }
 .v3-choice span { font-size: 12px !important; line-height: 1.55 !important; color: #3f3f3c !important; }
 .v3-choice b { font-size: 13.5px !important; }
+
+/* 侧栏事件：选中 + 确认（与大窗一致） */
+.v3-choice.is-selected {
+  background: #141414 !important;
+  border-color: #141414 !important;
+  border-left-color: #141414 !important;
+}
+.v3-choice.is-selected b { color: #f4f4f2 !important; }
+.v3-choice.is-selected span { color: rgba(244,244,242,.84) !important; }
+.v3-choice-confirmrow { margin-top: 6px; }
+.v3-choice-confirm {
+  display: block;
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid #141414;
+  background: #141414;
+  color: #f4f4f2;
+  font-family: var(--font-sans, "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif);
+  font-size: 10px;
+  letter-spacing: .12em;
+  text-align: center;
+  cursor: pointer;
+}
+.v3-choice-confirm:disabled {
+  background: transparent;
+  border-color: rgba(20,20,20,.22);
+  color: #8b8b87;
+  cursor: not-allowed;
+}
+.v3-choice-confirm:not(:disabled):hover,
+.v3-choice-confirm:not(:disabled):focus-visible {
+  background: #f4f4f2;
+  color: #141414;
+}
+
+
+/* ===================================================================
+   v5 子页面档案皮肤（build / research / politics / settings / saves / observatory）
+   统一为“黑白档案 + 报告表”；取消 zoom，确保 1280×720 下底部按钮不被裁。
+   =================================================================== */
+.tri-game.is-v3 .tri-modal {
+  border-radius: 0 !important;
+  border: 1px solid #141414 !important;
+  background: #f4f4f2 !important;
+  max-width: calc(100vw - 24px) !important;
+  max-height: calc(100dvh - 36px) !important;
+  box-shadow: 0 24px 60px rgba(20,20,20,.22) !important;
+}
+.tri-game.is-v3 .tri-modal-head {
+  flex: none;
+  min-height: 52px;
+  padding: 10px 58px !important;
+  background: #141414 !important;
+  background-image: none !important;
+  border-bottom: 1px solid #141414 !important;
+}
+.tri-game.is-v3 .tri-modal-title-text h2 {
+  font-size: 19px !important;
+  font-weight: 500 !important;
+  letter-spacing: .28em !important;
+  color: #f4f4f2 !important;
+}
+.tri-game.is-v3 .tri-modal-title-text .tri-kicker {
+  font-size: 8.5px !important;
+  letter-spacing: .22em !important;
+  color: rgba(244,244,242,.58) !important;
+}
+.tri-game.is-v3 .tri-modal-close {
+  border-radius: 0 !important;
+  border-color: rgba(244,244,242,.38) !important;
+  background: transparent !important;
+  color: #f4f4f2 !important;
+}
+.tri-game.is-v3 .tri-modal-close:hover { background: #f4f4f2 !important; color: #141414 !important; }
+
+.tri-game.is-v3 .tri-modal-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  zoom: 1 !important;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 18px 22px 22px !important;
+  background: #f4f4f2 !important;
+  background-image: none !important;
+  color: #141414;
+  font-size: 12.5px;
+  line-height: 1.62;
+  overscroll-behavior: contain;
+}
+.tri-game.is-v3 .tri-modal-content,
+.tri-game.is-v3 .tri-modal-content * { box-sizing: border-box; }
+.tri-game.is-v3 .tri-modal-foot {
+  flex: none;
+  padding: 8px 22px !important;
+  border-top: 1px solid rgba(20,20,20,.24) !important;
+  background: #ececea !important;
+  color: #5a5a56 !important;
+  font-size: 8.5px !important;
+  letter-spacing: .16em;
+}
+/* 页脚与标题下的说明是中文，但默认走 --mono / --font-tech（无中文字形）→ 必须拉回内置黑体。 */
+.tri-game.is-v3 .tri-modal-foot,
+.tri-game.is-v3 .tri-modal .tri-kicker {
+  font-family: var(--font-sans, "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif) !important;
+}
+
+/* 档案分节：细线 + 编号标题 */
+.tri-game.is-v3 .tri-modal-content .tri-section {
+  margin: 0 !important;
+  padding: 14px 0 12px !important;
+  border: 0 !important;
+  border-top: 1px solid rgba(20,20,20,.22) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.tri-game.is-v3 .tri-modal-content .tri-section:first-child {
+  border-top: 0 !important;
+  padding-top: 2px !important;
+}
+.tri-game.is-v3 .tri-modal-content .tri-section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(20,20,20,.14);
+}
+.tri-game.is-v3 .tri-modal-content .tri-section-title {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  letter-spacing: .2em !important;
+  color: #141414 !important;
+}
+.tri-game.is-v3 .tri-modal-content .tri-section-title::before {
+  content: "§ ";
+  font-family: var(--font-tech, monospace);
+  font-size: 9px;
+  letter-spacing: 0;
+  color: #8b8b87;
+}
+.tri-game.is-v3 .tri-modal-content .tri-section-hint {
+  margin-left: auto;
+  font-family: var(--font-sans, "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif);
+  font-size: 8.5px !important;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: #8b8b87 !important;
+}
+.tri-game.is-v3 .tri-modal-content .tri-section-body > * + * { margin-top: 6px; }
+
+/* 键值表 */
+.tri-game.is-v3 .tri-modal-content .tri-kv {
+  padding: 5px 0;
+  border-bottom: 1px dashed rgba(20,20,20,.16);
+}
+.tri-game.is-v3 .tri-modal-content .tri-kv-key {
+  font-size: 10.5px !important;
+  letter-spacing: .08em;
+  color: #5a5a56 !important;
+}
+.tri-game.is-v3 .tri-modal-content .tri-kv-value {
+  /* 键值可能包含中文（标准纪元 / 标准模式），必须用内置黑体；数字仍靠 tabular-nums 对齐。 */
+  font-family: var(--font-sans, "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif);
+  font-size: 12px !important;
+  font-variant-numeric: tabular-nums;
+  color: #141414 !important;
+}
+.tri-game.is-v3 .tri-modal-content .tri-kv-grid { gap: 0 18px !important; }
+
+/* 方角化 + 标签等宽 */
+.tri-game.is-v3 .tri-modal-content .tri-btn,
+.tri-game.is-v3 .tri-modal-content .tri-chip-btn,
+.tri-game.is-v3 .tri-modal-content .tri-build-card,
+.tri-game.is-v3 .tri-modal-content .tri-choice-card,
+.tri-game.is-v3 .tri-modal-content .tri-save-slot,
+.tri-game.is-v3 .tri-modal-content .tri-save-row,
+.tri-game.is-v3 .tri-modal-content .tri-pol-dept,
+.tri-game.is-v3 .tri-modal-content .tri-pol-faction,
+.tri-game.is-v3 .tri-modal-content .tri-pol-top,
+.tri-game.is-v3 .tri-modal-content .tri-setting-row,
+.tri-game.is-v3 .tri-modal-content .tri-log-row { border-radius: 0 !important; }
+.tri-game.is-v3 .tri-modal-content .tri-btn {
+  font-family: var(--font-sans, "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif);
+  font-size: 10px !important;
+  letter-spacing: .14em;
+}
+.tri-game.is-v3 .tri-modal-content .tri-settings-modal,
+.tri-game.is-v3 .tri-modal-content .tri-saves-modal,
+.tri-game.is-v3 .tri-modal-content .tri-build,
+.tri-game.is-v3 .tri-modal-content .tri-politics { min-width: 0; }
+
+/* 富表格：允许自身滚动，不要撑破弹窗 */
+.tri-game.is-v3 .tri-modal-content .tri-build-grid,
+.tri-game.is-v3 .tri-modal-content .tri-kv-grid,
+.tri-game.is-v3 .tri-modal-content .tri-save-list,
+.tri-game.is-v3 .tri-modal-content .tri-log-list { max-width: 100%; min-width: 0; }
+.tri-game.is-v3 .tri-modal-content table { width: 100%; max-width: 100%; }
+
+/* 小屏（1280×720 / 1366×768）：压紧头部与内边距，正文降一档 */
+@media (max-width: 1366px), (max-height: 800px) {
+  .tri-game.is-v3 .tri-modal { max-height: calc(100dvh - 24px) !important; }
+  .tri-game.is-v3 .tri-modal-head { min-height: 46px; padding: 8px 50px !important; }
+  .tri-game.is-v3 .tri-modal-title-text h2 { font-size: 16px !important; }
+  .tri-game.is-v3 .tri-modal-content { padding: 14px 16px 18px !important; font-size: 12px; }
+  .tri-game.is-v3 .tri-modal-foot { padding: 7px 16px !important; }
+}
+@media (max-width: 1280px), (max-height: 720px) {
+  .tri-game.is-v3 .tri-modal-content { font-size: 11.5px; }
+  .tri-game.is-v3 .tri-modal-content .tri-section { padding: 11px 0 10px !important; }
+  .tri-game.is-v3 .tri-modal-content .tri-section-title { font-size: 11px !important; }
+}
+
+
+/* ---------------- 观测页内嵌 2D / 3D 星图 ---------------- */
+.tri-obs-starmap-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+.tri-obs-starmap-mode,
+.tri-obs-starmap-tool {
+  padding: 6px 11px;
+  border: 1px solid rgba(20,20,20,.34);
+  border-radius: 0;
+  background: transparent;
+  color: #141414;
+  font-family: var(--font-sans, "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif);
+  font-size: 9px;
+  letter-spacing: .12em;
+  cursor: pointer;
+  transition: background-color .18s ease, color .18s ease, border-color .18s ease;
+}
+.tri-obs-starmap-tool { margin-left: 0; }
+.tri-obs-starmap-mode.is-on { background: #141414; border-color: #141414; color: #f4f4f2; }
+.tri-obs-starmap-mode:hover,
+.tri-obs-starmap-tool:hover { background: #141414; border-color: #141414; color: #f4f4f2; }
+.tri-obs-starmap-mode:focus-visible,
+.tri-obs-starmap-tool:focus-visible { outline: 2px solid #141414; outline-offset: 2px; }
+.tri-obs-starmap {
+  position: relative;
+  width: 100%;
+  height: clamp(190px, 30vh, 320px);
+  border: 1px solid #141414;
+  background: #0e0e0d;
+  overflow: hidden;
+}
+.tri-obs-starmap-canvas { display: block; width: 100%; height: 100%; }
+.tri-obs-starmap-3d { position: absolute; inset: 0; }
+.tri-obs-starmap-3d canvas { display: block; }
+.tri-obs-starmap-note { margin-top: 6px; font-size: 9.5px !important; color: #6b6b69 !important; }
+.tri-obs-noise { margin: 6px 0 8px; font-size: 9.5px !important; color: #6b6b69 !important; }
+
+
+/* ---------------- 子页面统一档案抬头 ---------------- */
+.tri-game.is-v3 .tri-modal-dossier {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 18px;
+  flex: none;
+  padding: 6px 22px;
+  border-bottom: 1px solid rgba(20,20,20,.2);
+  background: #ececea;
+  color: #5a5a56;
+  font-family: var(--font-tech, monospace), "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+  font-size: 8.5px;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+.tri-game.is-v3 .tri-modal-dossier span:last-child { margin-left: auto; }
+@media (max-width: 1366px), (max-height: 800px) {
+  .tri-game.is-v3 .tri-modal-dossier { gap: 12px; padding: 5px 16px; font-size: 8px; }
+}
+
+
+/* ---------------- 事件链 ---------------- */
+.v3-event-chain {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 6px;
+  border: 1px solid rgba(20, 20, 20, .32);
+  font-family: var(--font-tech, monospace), "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+  font-size: 8px;
+  letter-spacing: .12em;
+  color: #4b4b49;
+}
+.v3-chain-list { display: flex; flex-direction: column; margin: 4px 0 8px; }
+.v3-chain-row {
+  padding: 7px 0;
+  border-bottom: 1px dashed rgba(20, 20, 20, .16);
+  font-size: 10.5px;
+  letter-spacing: .04em;
+  color: #4b4b49;
+}
+
+/* ==================================================================
+   移动端独立布局（≤960px）：不再等比缩放 1600×900 画布，改为单列流式
+   ================================================================== */
+.v3-mobile-dial { display: none; }
+
+@keyframes v3-md-spin { to { transform: rotate(360deg); } }
+
+@media (max-width: 960px) {
+  .tri-game.is-v3 { overflow-y: auto; overflow-x: hidden; }
+  .tri-game.is-v3 .v3-shell { position: static; }
+
+  .tri-game.is-v3 .v3-stage {
+    position: static !important;
+    left: auto; top: auto;
+    transform: none !important;
+    width: 100%; height: auto; min-height: 100%;
+    display: flex; flex-wrap: wrap; align-content: flex-start;
+    gap: 10px;
+    padding: 14px 14px calc(20px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* 桌面装饰全部退场 */
+  .tri-game.is-v3 .v3-panel-bg,
+  .tri-game.is-v3 .v3-ring,
+  .tri-game.is-v3 .v3-keys,
+  .tri-game.is-v3 .v3-dial-static,
+  .tri-game.is-v3 .v3-rotor,
+  .tri-game.is-v3 .v3-foot,
+  .tri-game.is-v3 .v3-mast-rule { display: none !important; }
+
+  .tri-game.is-v3 .v3-mast {
+    position: static; width: 100%; font-size: 9.5px; letter-spacing: .18em;
+    order: 0; border-bottom: 1px solid rgba(20,20,20,.18); padding-bottom: 8px;
+    flex-wrap: nowrap; white-space: nowrap; overflow: hidden;
+  }
+  .tri-game.is-v3 .v3-mast .v3-brand { min-width: 0; overflow: hidden; }
+  .tri-game.is-v3 .v3-mast .v3-brand b { display: none; }
+  .tri-game.is-v3 .v3-mast .v3-mast-file { font-size: 8.5px; letter-spacing: .1em; }
+  /* 旧版底部导航在 v3 下由移动功能条替代 */
+  .tri-game.is-v3 .tri-mobilenav { display: none !important; }
+  .tri-game.is-v3 .v3-era {
+    position: static; transform: none; order: 1;
+    flex: 0 0 100%; width: 100%; justify-content: center;
+    font-size: 10px;
+  }
+  .tri-game.is-v3 .v3-era b { font-size: 12px; }
+
+  /* 读数：2×4 网格，替代围绕表盘的绝对定位 */
+  .tri-game.is-v3 .v3-datum {
+    position: static !important;
+    transform: none !important;
+    width: calc(25% - 8px) !important;
+    flex: 0 0 calc(25% - 8px);
+    order: 3;
+    padding: 9px 4px;
+    border: 1px solid rgba(20,20,20,.16);
+    pointer-events: auto;
+  }
+  .tri-game.is-v3 .v3-datum-value { font-size: 19px; }
+  .tri-game.is-v3 .v3-datum-label { margin-top: 4px; font-size: 8.5px; }
+  .tri-game.is-v3 .v3-datum-sub { font-size: 9.5px; }
+  .tri-game.is-v3 .v3-datum-cue { display: none; }
+
+  /* 侧栏改为整宽分区 */
+  .tri-game.is-v3 .v3-side {
+    position: static; width: 100%; order: 4;
+    border-top: 1px solid rgba(20,20,20,.2); padding-top: 10px;
+  }
+  .tri-game.is-v3 .v3-side-inner { position: static; width: 100%; }
+  .tri-game.is-v3 .v3-side-scroll { max-height: 42vh; }
+  .tri-game.is-v3 .v3-pfoot { position: static; margin-top: 8px; }
+  .tri-game.is-v3 .v3-openlink { margin-top: 6px; }
+
+  /* 所有浮层改为视口固定，不再跟随缩放 */
+  .tri-game.is-v3 .tri-modal-layer,
+  .tri-game.is-v3 .v3-event-modal,
+  .tri-game.is-v3 .v3-data-modal,
+  .tri-game.is-v3 .v3-record-modal,
+  .tri-game.is-v3 .v3-fullpage,
+  .tri-game.is-v3 .v3-drawer,
+  .tri-game.is-v3 .v3-scrim { position: fixed; }
+  .tri-game.is-v3 .v3-drawer { width: min(94vw, 420px); }
+  /* 移动端速度浮层：底部抽屉式 4 列网格，不再是一条溢出屏幕的横排 */
+  .tri-game.is-v3 .v3-speed {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    transform: none;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1px;
+    padding: 5px;
+    background: #ffffff;
+    border: 1px solid #141414;
+    box-shadow: 0 -10px 30px rgba(0, 0, 0, .18);
+    z-index: 70;
+  }
+  .tri-game.is-v3 .v3-speed-title {
+    grid-column: 1 / -1;
+    padding: 4px 2px 8px;
+    font-family: var(--font-tech, monospace), "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+    font-size: 9px;
+    letter-spacing: .2em;
+    color: #6b6b69;
+  }
+  .tri-game.is-v3 .v3-speed-btn {
+    min-width: 0;
+    height: 46px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  /* 移动端表盘：环形键 + 中心盘（恢复动画与环形导航） */
+  .tri-game.is-v3 .v3-mobile-dial {
+    --md-size: clamp(248px, 72vw, 340px);
+    position: relative;
+    display: block;
+    order: 2;
+    width: var(--md-size);
+    height: var(--md-size);
+    margin: 6px auto 2px;
+  }
+  .tri-game.is-v3 .v3-md-rotor {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 1px solid rgba(20, 20, 20, .55);
+    background: repeating-conic-gradient(from 0deg, rgba(20, 20, 20, .5) 0deg .45deg, transparent .45deg 9deg);
+    -webkit-mask: radial-gradient(circle, transparent 0 calc(50% - 5px), #000 calc(50% - 5px));
+    mask: radial-gradient(circle, transparent 0 calc(50% - 5px), #000 calc(50% - 5px));
+    /* theme-print 的 `.tri-root *` 全局 `animation: none !important`，必须用 !important 重新启用。 */
+    animation: v3-md-spin 140s linear infinite !important;
+    pointer-events: none;
+  }
+  .tri-game.is-v3 .v3-md-disc {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 58%;
+    height: 58%;
+    transform: translate(-50%, -50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 38%, #1d1d1d 0%, #111 60%, #090909 100%);
+    color: #f4f4f2;
+    box-shadow: 0 0 0 1px #141414, 0 0 0 7px #f4f4f2, 0 0 0 8px rgba(20, 20, 20, .22);
+    cursor: pointer;
+  }
+  .tri-game.is-v3 .v3-md-disc b {
+    font-family: var(--font-sans, "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif);
+    font-size: 15px;
+    letter-spacing: .18em;
+    text-indent: .18em;
+  }
+  .tri-game.is-v3 .v3-md-disc span {
+    font-family: var(--font-tech, monospace), "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+    font-size: 9px;
+    letter-spacing: .1em;
+    color: rgba(244, 244, 242, .62);
+  }
+  .tri-game.is-v3 .v3-md-disc i {
+    font-style: normal;
+    font-family: var(--font-sans, "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif);
+    font-size: 9px;
+    letter-spacing: .16em;
+    color: rgba(244, 244, 242, .38);
+  }
+  .tri-game.is-v3 .v3-md-disc.is-paused { box-shadow: 0 0 0 1px #141414, 0 0 0 7px #d9a441, 0 0 0 8px rgba(20, 20, 20, .22); }
+  .tri-game.is-v3 .v3-md-disc:focus-visible { outline: 2px solid #141414; outline-offset: 10px; }
+
+  .tri-game.is-v3 .v3-md-key {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 54px;
+    height: 54px;
+    margin: -27px 0 0 -27px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    padding: 0;
+    border: 1px solid #141414;
+    border-radius: 50%;
+    background: #ffffff;
+    color: #141414;
+    cursor: pointer;
+    transform: rotate(var(--a)) translateY(calc(var(--md-size) / -2 + 27px)) rotate(calc(-1 * var(--a)));
+  }
+  .tri-game.is-v3 .v3-md-key b {
+    font-family: var(--font-sans, "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: .02em;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .tri-game.is-v3 .v3-md-key span {
+    font-family: var(--font-tech, monospace);
+    font-size: 7px;
+    line-height: 1;
+    color: #8b8b87;
+  }
+  .tri-game.is-v3 .v3-md-key:active,
+  .tri-game.is-v3 .v3-md-key:focus-visible {
+    background: #141414;
+    color: #f4f4f2;
+    outline: none;
+  }
+  .tri-game.is-v3 .v3-md-key:active span,
+  .tri-game.is-v3 .v3-md-key:focus-visible span { color: rgba(244, 244, 242, .6); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tri-game.is-v3 .v3-mobile-dial .v3-md-rotor { animation: none !important; }
+}
+
+
+/* ==================================================================
+   文明换代演出：第 N 轮文明 · 毁于「XX」
+   ================================================================== */
+.v3-fall {
+  /* 终末地色系（暗底作用域）：亮黄为主，红/紫/青只按毁灭原因单点登场。
+     前缀 ef- 避免与旧版 --accent / --danger 等全局变量冲突。 */
+  --ef-yellow: #fffa00;
+  --ef-yellow-soft: #fdfd1f;
+  --ef-on-yellow: #161616;
+  --ef-data: #7de6ff;
+  --ef-danger: #ff8a7a;
+  --ef-plague: #ff00f0;
+  --ef-ok: #00ffa2;
+  --ef-tri-a: #ff00f0;
+  --ef-tri-c: #00ffa2;
+  --ring-accent: var(--ef-yellow);
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 24px;
+  background: #050505;
+  color: #f4f4f2;
+  text-align: center;
+  pointer-events: auto;
+}
+
+/* 外圈刻度环：180 根，长刻度走 --ring-accent，短刻度白 18%。 */
+.v3-fall-ring-wrap {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  width: clamp(360px, 52vmin, 600px);
+  height: clamp(360px, 52vmin, 600px);
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  transition: opacity .8s ease;
+  pointer-events: none;
+}
+.v3-fall[data-stage="2"] .v3-fall-ring-wrap,
+.v3-fall[data-stage="3"] .v3-fall-ring-wrap,
+.v3-fall[data-stage="4"] .v3-fall-ring-wrap { opacity: .55; }
+.v3-fall[data-stage="5"] .v3-fall-ring-wrap { opacity: 1; }
+.v3-fall[data-stage="6"] .v3-fall-ring-wrap { opacity: .5; }
+.v3-fall-ring {
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* theme-print 全局 animation:none !important，这里用同层选择器重新启用。 */
+  animation: v3-fall-spin 240s linear infinite !important;
+  transform-origin: 50% 50%;
+}
+.v3-fall-ring line { stroke-width: 1; }
+.v3-fall-ring line.major { stroke: var(--ring-accent); }
+.v3-fall-ring line.minor { stroke: rgba(244, 244, 242, .18); }
+.v3-fall-ring circle { fill: none; stroke: rgba(244, 244, 242, .1); stroke-width: 1; }
+@keyframes v3-fall-spin { to { transform: rotate(360deg); } }
+.v3-fall-inner {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: min(760px, 92%);
+}
+.v3-fall-index {
+  margin: 0;
+  font-family: var(--font-tech, monospace), "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+  font-size: 11px;
+  letter-spacing: .34em;
+  color: rgba(244, 244, 242, .55);
+}
+.v3-fall-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  font-family: var(--font-sans, "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif);
+  font-size: clamp(26px, 3.4vw, 44px);
+  font-weight: 900;
+  letter-spacing: .16em;
+  line-height: 1.32;
+}
+/* 「毁于」前的 3px 竖条：颜色随毁灭分类。 */
+.v3-fall-title::before {
+  content: "";
+  display: block;
+  width: 3px;
+  height: .92em;
+  background: var(--ring-accent);
+  flex: none;
+}
+.v3-fall-sub { margin: 0; font-size: 13px; letter-spacing: .12em; color: rgba(244, 244, 242, .78); }
+.v3-fall-detail {
+  margin: 0;
+  max-width: 620px;
+  font-size: 13px;
+  line-height: 1.9;
+  letter-spacing: .04em;
+  color: rgba(244, 244, 242, .6);
+}
+.v3-fall-ember { margin: 10px 0 0; font-size: 12px; letter-spacing: .3em; color: rgba(244, 244, 242, .45); }
+.v3-fall-grade {
+  margin: 0;
+  font-family: var(--font-tech, monospace), "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+  font-size: 12px;
+  letter-spacing: .2em;
+  color: var(--ring-accent);
+}
+.v3-fall-index,
+.v3-fall-title,
+.v3-fall-sub,
+.v3-fall-detail,
+.v3-fall-ember,
+.v3-fall-grade,
+.v3-fall-next {
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity .55s ease, transform .55s ease;
+}
+.v3-fall .is-on { opacity: 1; transform: none; }
+.v3-fall[data-stage="5"] .v3-fall-title { opacity: .22; }
+.v3-fall[data-stage="5"] .v3-fall-detail { opacity: .12; }
+.v3-fall-next {
+  margin-top: 18px;
+  padding-top: 18px;
+  /* 分隔线不横穿刻度环，收在 320px 内。 */
+  width: min(320px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  border-top: 1px solid rgba(244, 244, 242, .18);
+}
+.v3-fall-next-title { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: .2em; }
+.v3-fall-next-meta { margin: 0; font-size: 11px; letter-spacing: .1em; color: rgba(244, 244, 242, .6); }
+.v3-fall-btn {
+  margin-top: 8px;
+  padding: 10px 22px;
+  border: 1px solid var(--ef-yellow);
+  border-radius: var(--shape-pill, 999px);
+  background: var(--ef-yellow);
+  color: var(--ef-on-yellow);
+  font-family: var(--font-sans, "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif);
+  font-size: 12px;
+  letter-spacing: .18em;
+  cursor: pointer;
+  transition: background-color .16s ease, color .16s ease;
+}
+.v3-fall-btn:hover,
+.v3-fall-btn:focus-visible {
+  background: var(--ef-yellow-soft);
+  border-color: var(--ef-yellow-soft);
+  color: var(--ef-on-yellow);
+  outline: none;
+}
+
+@media (max-width: 960px) {
+  .v3-fall { position: fixed; padding: 24px 16px; }
+  .v3-fall-title { font-size: clamp(22px, 7vw, 30px); letter-spacing: .1em; }
+  .v3-fall-detail { font-size: 12px; }
+  .v3-fall-ring-wrap { width: clamp(260px, 72vmin, 320px); height: clamp(260px, 72vmin, 320px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v3-fall-index,
+  .v3-fall-title,
+  .v3-fall-sub,
+  .v3-fall-detail,
+  .v3-fall-ember,
+  .v3-fall-grade,
+  .v3-fall-next { transition: none; }
+  .tri-game.is-v3 .v3-fall .v3-fall-ring { animation: none !important; }
+}
+
+
+/* ==================================================================
+   v1.8 日常强调（纸白层：亮黄只做填充，文字用深金 #8A6D00）
+   语义：当前位置 / 可点击 / 需要注意
+   ================================================================== */
+.tri-game.is-v3 {
+  --ef-yellow-fill: #fffa00;
+  --ef-on-yellow: #161616;
+  --ef-yellow-deep: #8a6d00;
+}
+
+/* 当前速度档：黄底黑字 */
+.tri-game.is-v3 .v3-speed-btn.is-active {
+  background: var(--ef-yellow-fill);
+  color: var(--ef-on-yellow);
+  font-weight: 700;
+}
+
+/* 编年史筛选选中：黄底黑字 */
+.tri-game.is-v3 .v3-filter.is-on {
+  background: var(--ef-yellow-fill);
+  border-color: var(--ef-on-yellow);
+  color: var(--ef-on-yellow);
+  font-weight: 600;
+}
+
+/* 环形功能键 hover / 选中：黑底 + 亮黄标签与图标 */
+.tri-game.is-v3 .v3-key:hover .v3-key-label,
+.tri-game.is-v3 .v3-key:focus-visible .v3-key-label,
+.tri-game.is-v3 .v3-key.is-reading-key .v3-key-label { fill: var(--ef-yellow-fill); }
+.tri-game.is-v3 .v3-key:hover .v3-key-icon,
+.tri-game.is-v3 .v3-key:focus-visible .v3-key-icon,
+.tri-game.is-v3 .v3-key.is-reading-key .v3-key-icon { stroke: var(--ef-yellow-fill); }
+
+/* 事件簿 / 编年史条目 hover：左缘 2px 深金（纸白层唯一可读的金色） */
+.tri-game.is-v3 .v3-logrow[role="button"],
+.tri-game.is-v3 .v3-entry { position: relative; }
+.tri-game.is-v3 .v3-logrow[role="button"]:hover::before,
+.tri-game.is-v3 .v3-logrow[role="button"]:focus-visible::before,
+.tri-game.is-v3 .v3-entry:hover::before {
+  content: "";
+  position: absolute;
+  left: -7px;
+  top: 5px;
+  bottom: 5px;
+  width: 2px;
+  background: var(--ef-yellow-deep);
+}
+
+/* 数据页：文明轮次编号 */
+.tri-game.is-v3 .v3-cycle-no {
+  font-family: var(--font-tech, monospace), "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+  color: var(--ef-yellow-deep);
+  font-weight: 600;
+}
+
+/* ---------------- 结算评级 ---------------- */
+.v3-record-grade {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 16px 0 4px;
+  padding: 12px 14px;
+  border: 1px solid #141414;
+  background: #141414;
+  color: #f4f4f2;
+}
+.v3-record-grade b {
+  font-family: var(--font-tech, monospace), "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+  font-size: 34px;
+  line-height: 1;
+  letter-spacing: .04em;
+}
+.v3-record-grade span { font-size: 11px; letter-spacing: .12em; }
+.v3-record-grade em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 10px;
+  letter-spacing: .04em;
+  color: rgba(244, 244, 242, .72);
+}
+
+/* ---------------- 文明史时间轴 ---------------- */
+.v3-record-window.is-wide { width: min(900px, 94%); }
+.v3-hist-now {
+  padding: 14px 0 16px;
+  border-bottom: 1px solid rgba(20, 20, 20, .18);
+}
+.v3-hist-nowhead { display: flex; align-items: baseline; gap: 12px; }
+.v3-hist-nowhead b { font-size: 18px; letter-spacing: .1em; }
+.v3-hist-nowhead span {
+  font-family: var(--font-tech, monospace), "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+  font-size: 8.5px;
+  letter-spacing: .18em;
+  color: #6b6b69;
+}
+.v3-hist-nowmeta { margin-top: 8px; font-size: 11.5px; letter-spacing: .04em; color: #4b4b49; }
+.v3-hist-bar {
+  position: relative;
+  height: 4px;
+  margin-top: 10px;
+  background: rgba(20, 20, 20, .12);
+}
+.v3-hist-bar i { position: absolute; inset: 0 auto 0 0; background: #141414; display: block; }
+.v3-hist-settle { margin: 10px 0 0; font-size: 10.5px; letter-spacing: .04em; color: #8b6a1f; }
+.v3-hist-sub {
+  margin: 12px 0 4px;
+  font-family: var(--font-tech, monospace), "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+  font-size: 8.5px;
+  letter-spacing: .16em;
+  color: #6b6b69;
+}
+.v3-hist-chains { display: flex; flex-direction: column; gap: 3px; }
+.v3-hist-chains span { font-size: 10.5px; letter-spacing: .04em; color: #4b4b49; }
+.v3-hist-chainline { color: #8b6a1f !important; }
+.v3-chain-archive { display: flex; flex-direction: column; margin: 4px 0 12px; }
+.v3-chain-archive-row {
+  padding: 9px 0;
+  border-bottom: 1px dashed rgba(20, 20, 20, .16);
+}
+.v3-chain-archive-row b { display: block; font-size: 12px; letter-spacing: .06em; }
+.v3-chain-archive-track { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 5px; }
+.v3-chain-archive-track span { font-size: 10px; letter-spacing: .04em; color: #6b6b69; }
+.v3-codex-stats { display: flex; flex-direction: column; margin: 4px 0 10px; }
+.v3-codex-stat {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px dashed rgba(20, 20, 20, .16);
+}
+.v3-codex-stat b { font-size: 11.5px; letter-spacing: .04em; font-weight: 600; }
+.v3-codex-stat span { font-size: 10px; color: #6b6b69; white-space: nowrap; }
+.v3-hist-list { display: flex; flex-direction: column; }
+.v3-hist-row {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr);
+  gap: 14px;
+  padding: 12px 0;
+  border-bottom: 1px dashed rgba(20, 20, 20, .18);
+}
+.v3-hist-idx {
+  font-family: var(--font-tech, monospace), "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+  font-size: 10px;
+  letter-spacing: .08em;
+  color: #6b6b69;
+}
+.v3-hist-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.v3-hist-main b { font-size: 12.5px; letter-spacing: .06em; }
+.v3-hist-main span { font-size: 10.5px; letter-spacing: .04em; color: #6b6b69; }
+
+/* ---------------- 数据页：文明结算记录 ---------------- */
+.v3-data-cyclelist { display: flex; flex-direction: column; margin-top: 4px; }
+.v3-data-cyclerow {
+  padding: 8px 2px;
+  border-bottom: 1px dashed rgba(20, 20, 20, .18);
+  font-family: var(--font-tech, monospace), "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+  font-size: 11px;
+  letter-spacing: .06em;
+  color: #3f3f3c;
+}
+
+/* ==================================================================
+   v4.6 — 历史事件回看（点击事件簿 / 事件图鉴中的记录）
+   ================================================================== */
+.v3-logrow[role="button"],
+.v3-codex-row[role="button"] { cursor: pointer; }
+.v3-logrow[role="button"]:hover,
+.v3-logrow[role="button"]:focus-visible,
+.v3-codex-row[role="button"]:hover,
+.v3-codex-row[role="button"]:focus-visible {
+  background: rgba(20, 20, 20, .05);
+  outline: none;
+}
+.v3-logrow[role="button"]:hover .v3-logrow-text b,
+.v3-codex-row[role="button"]:hover .v3-codex-text b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.v3-record-modal {
+  position: absolute;
+  inset: 0;
+  z-index: 36;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+}
+.v3-record-backdrop { position: absolute; inset: 0; background: rgba(20, 20, 20, .3); }
+.v3-record-window {
+  position: relative;
+  width: min(760px, 92%);
+  max-height: min(760px, 88%);
+  display: flex;
+  flex-direction: column;
+  background: #f4f4f2;
+  border: 1px solid #141414;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, .2);
+}
+.v3-record-head {
+  flex: none;
+  min-height: 72px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 0 26px;
+  background: #141414;
+  color: #f4f4f2;
+}
+.v3-record-headtext { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.v3-record-kicker {
+  font-family: var(--font-tech, monospace), "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+  font-size: 8.5px;
+  letter-spacing: .24em;
+  text-transform: uppercase;
+  color: #8b8b87;
+}
+.v3-record-head .v3-record-kicker { color: rgba(244, 244, 242, .55); }
+.v3-record-title {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: .12em;
+  color: #f4f4f2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.v3-record-close {
+  margin-left: auto;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgba(244, 244, 242, .4);
+  background: transparent;
+  color: #f4f4f2;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.v3-record-close:hover { background: #f4f4f2; color: #141414; }
+.v3-record-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 22px 26px 24px;
+  overscroll-behavior: contain;
+}
+.v3-record-meta { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+.v3-record-meta span {
+  padding: 4px 9px;
+  border: 1px solid rgba(20, 20, 20, .28);
+  font-family: var(--font-tech, monospace), "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+  font-size: 9.5px;
+  letter-spacing: .12em;
+  color: #4b4b49;
+}
+.v3-record-art { margin: 0 0 16px; border: 1px solid #141414; overflow: hidden; }
+.v3-record-art img {
+  display: block;
+  width: 100%;
+  max-height: 220px;
+  object-fit: cover;
+  filter: grayscale(1) !important;
+}
+.v3-record-art.is-missing { display: none; }
+.v3-record-block { padding: 14px 0; border-top: 1px solid rgba(20, 20, 20, .18); }
+.v3-record-block.is-decision b {
+  display: block;
+  margin-top: 8px;
+  font-size: 17px;
+  letter-spacing: .06em;
+  color: #141414;
+}
+.v3-record-block p {
+  margin: 8px 0 0;
+  font-size: 13.5px;
+  line-height: 1.85;
+  color: #2b2b2b;
+}
+.v3-record-effects {
+  margin-top: 4px;
+  padding: 12px 14px;
+  border: 1px dashed rgba(20, 20, 20, .32);
+  background: rgba(20, 20, 20, .03);
+  font-family: var(--font-tech, monospace), "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+  font-size: 11px;
+  letter-spacing: .06em;
+  line-height: 1.7;
+  color: #3f3f3c;
+}
+.v3-record-foot {
+  flex: none;
+  padding: 9px 26px;
+  border-top: 1px solid rgba(20, 20, 20, .2);
+  background: #ececea;
+  font-family: var(--font-sans, sans-serif);
+  font-size: 8.5px;
+  letter-spacing: .12em;
+  color: #6b6b69;
+}
+.v3-record-modal.is-opening .v3-record-window {
+  animation: v3-window-in .3s cubic-bezier(.16, 1, .3, 1) both !important;
+}
+.v3-record-modal.is-opening .v3-record-backdrop { animation: v3-fade-in .24s ease both !important; }
+.v3-record-modal.is-closing .v3-record-window { animation: v3-window-out .18s ease both !important; }
+.v3-record-modal.is-closing .v3-record-backdrop { animation: v3-fade-out .18s ease both !important; }
+@media (prefers-reduced-motion: reduce) {
+  .v3-record-modal.is-opening .v3-record-window,
+  .v3-record-modal.is-opening .v3-record-backdrop { animation-duration: .1s !important; }
+}
+
+/* ==================================================================
+   v1.9 事件选项语义色：增益 / 减益 / 中性
+   ================================================================== */
+.tri-game.is-v3 .v3-choice.is-gain { border-left-color: #1f7a3d; }
+.tri-game.is-v3 .v3-choice.is-loss { border-left-color: #b3261e; }
+.tri-game.is-v3 .v3-choice.is-neutral { border-left-color: #a3a39f; }
+.tri-game.is-v3 .v3-choice.is-gain:hover,
+.tri-game.is-v3 .v3-choice.is-gain:focus-visible { border-left-color: #1f7a3d; }
+.tri-game.is-v3 .v3-choice.is-loss:hover,
+.tri-game.is-v3 .v3-choice.is-loss:focus-visible { border-left-color: #b3261e; }
+.tri-game.is-v3 .v3-choice.is-neutral:hover,
+.tri-game.is-v3 .v3-choice.is-neutral:focus-visible { border-left-color: #a3a39f; }
+
+.tri-game.is-v3 .v3-choice-effs { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 6px; }
+.tri-game.is-v3 .v3-choice .v3-choice-effs span,
+.tri-game.is-v3 .v3-event-window-preview .v3-eff {
+  display: inline-block;
+  margin: 0;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  font-family: var(--font-tech, monospace), "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+  font-size: 9px;
+  line-height: 1.4;
+  letter-spacing: .02em;
+  white-space: nowrap;
+}
+.tri-game.is-v3 .v3-eff.is-gain {
+  color: #1f7a3d;
+  border-color: rgba(31, 122, 61, .34);
+  background: rgba(31, 122, 61, .09);
+}
+.tri-game.is-v3 .v3-eff.is-loss {
+  color: #b3261e;
+  border-color: rgba(179, 38, 30, .32);
+  background: rgba(179, 38, 30, .08);
+}
+.tri-game.is-v3 .v3-eff.is-neutral {
+  color: #6b6b69;
+  border-color: rgba(20, 20, 20, .2);
+  background: rgba(20, 20, 20, .035);
+}
+
+/* 选中（墨底）时提亮，保证可读 */
+.tri-game.is-v3 .v3-choice.is-selected .v3-eff.is-gain { color: #7fd39a !important; }
+.tri-game.is-v3 .v3-choice.is-selected .v3-eff.is-loss { color: #ff9b92 !important; }
+.tri-game.is-v3 .v3-choice.is-selected .v3-eff.is-neutral { color: rgba(244, 244, 242, .62) !important; }
+
+.tri-game.is-v3 .v3-event-window-choice.is-gain { border-left: 3px solid #1f7a3d; }
+.tri-game.is-v3 .v3-event-window-choice.is-loss { border-left: 3px solid #b3261e; }
+.tri-game.is-v3 .v3-event-window-choice.is-neutral { border-left: 3px solid #a3a39f; }
+.tri-game.is-v3 .v3-event-window-choice.is-selected .v3-eff.is-gain { color: #7fd39a !important; }
+.tri-game.is-v3 .v3-event-window-choice.is-selected .v3-eff.is-loss { color: #ff9b92 !important; }
+.tri-game.is-v3 .v3-event-window-choice.is-selected .v3-eff.is-neutral { color: rgba(244, 244, 242, .62) !important; }
+
+/* ==================================================================
+   v1.9 提高信号色比例：纪元徽章 / 主行动按钮 / 段落标记
+   ================================================================== */
+.tri-game.is-v3 .v3-era {
+  background: var(--ef-yellow-fill);
+  border-color: var(--ef-on-yellow);
+  color: var(--ef-on-yellow);
+}
+.tri-game.is-v3 .v3-era i { background: var(--ef-on-yellow); }
+.tri-game.is-v3 .v3-era span { color: rgba(22, 22, 22, .62); }
+.tri-game.is-v3 .v3-era.is-chaotic {
+  background: var(--ef-on-yellow);
+  border-color: var(--ef-on-yellow);
+  color: #f4f4f2;
+}
+.tri-game.is-v3 .v3-era.is-chaotic i { background: var(--ef-yellow-fill); }
+.tri-game.is-v3 .v3-era.is-chaotic span { color: rgba(244, 244, 242, .58); }
+
+.tri-game.is-v3 .v3-choice-confirm {
+  background: var(--ef-yellow-fill);
+  border-color: var(--ef-on-yellow);
+  color: var(--ef-on-yellow);
+  font-weight: 600;
+}
+.tri-game.is-v3 .v3-choice-confirm:hover:not(:disabled) {
+  background: var(--ef-yellow-soft, #fdfd1f);
+}
+.tri-game.is-v3 .v3-choice-confirm:disabled {
+  background: transparent;
+  border-color: rgba(20, 20, 20, .2);
+  color: #8b8b87;
+  font-weight: 400;
+}
+
+/* 段落标记：所有 `v3-*head` 前加 6px 黄块 */
+.tri-game.is-v3 .v3-loghead::before,
+.tri-game.is-v3 .v3-data-sechead::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  background: var(--ef-yellow-fill);
+  border: 1px solid var(--ef-on-yellow);
+}
+.tri-game.is-v3 .v3-data-sechead { display: flex; align-items: center; gap: 7px; }
+
+/* 侧栏入口悬停：黄底块 */
+.tri-game.is-v3 .v3-openlink:hover {
+  background: var(--ef-yellow-fill);
+  color: var(--ef-on-yellow);
+  border-color: var(--ef-on-yellow);
+}
+
+/* 事件分类标签 + 表盘标题：两处小面积黄色标记 */
+.tri-game.is-v3 .v3-event-tag {
+  position: relative;
+  padding-left: 9px;
+}
+.tri-game.is-v3 .v3-event-tag::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  transform: translateY(-50%);
+  background: var(--ef-yellow-fill);
+  border: 1px solid var(--ef-on-yellow);
+}
+.tri-game.is-v3 .v3-dial-title::after {
+  content: "";
+  display: block;
+  width: 44px;
+  height: 5px;
+  margin: 10px auto 0;
+  background: var(--ef-yellow-fill);
+}

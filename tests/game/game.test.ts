@@ -5,10 +5,37 @@ import { advancePhysics } from "../../src/physics/nbody";
 import { MemorySaveStorage, setSaveStorage } from "../../src/save/storage";
 import { parseGameFile, serializeGame } from "../../src/save/serializer";
 import type { GameState } from "../../src/core/types";
+import { SAVE_VERSION } from "../../src/core/constants";
+import { DEPARTMENT_ORDER } from "../../src/politics";
 import { acknowledgeEventOutcome, updateEventOutcome } from "../../src/events";
 
 function makeGame(seed = "INTEGRATION-1", difficulty: "easy" | "normal" | "hard" = "normal"): Game {
   const state = createGameState({ seed, difficulty, mode: "normal" });
+  return new Game(state, { onReturnToMenu: () => {}, autosaveIntervalSeconds: 0 });
+}
+
+/** 读档自愈：过期（或时间字段损坏）的延迟结算不应让暂停永远解不开。 */
+function makeOverdueSave(): Game {
+  const state = createGameState({ seed: "PAUSE-HEAL", difficulty: "normal", mode: "normal" });
+  state.meta.elapsedRealSeconds = 120;
+  state.events = {
+    ...state.events,
+    pendingOutcome: {
+      defId: "env_red_dawn",
+      title: "赤色黎明",
+      category: "environment",
+      choiceId: "shield",
+      choiceLabel: "加固遮光板",
+      outcome: "测试",
+      turn: 1,
+      year: 1,
+      dueElapsedSeconds: 100,
+      summary: "测试结算",
+      effects: [],
+      followUpTitle: null,
+    } as unknown as NonNullable<typeof state.events>["pendingOutcome"],
+    outcomeReport: null,
+  } as typeof state.events;
   return new Game(state, { onReturnToMenu: () => {}, autosaveIntervalSeconds: 0 });
 }
 
@@ -373,7 +400,103 @@ describe("game integration", () => {
     expect(parsed.ok).toBe(true);
     expect(parsed.state?.politics?.ministers).toBeTruthy();
     expect(parsed.state?.events?.pending).toEqual([]);
-    expect(parsed.state?.version).toBe(3);
+    expect(parsed.state?.cycle?.index).toBe(1);
+    expect(parsed.state?.version).toBe(SAVE_VERSION);
+  });
+
+  it("event codex records seen / chosen / branches", () => {
+    const game = makeGame("CODEX-GAME", "easy");
+    const state = game.state;
+    state.events!.pending = [{
+      defId: "env_red_dawn",
+      triggerTurn: state.civ.turn,
+      triggerYear: state.yearsElapsed,
+      context: "测试",
+    }];
+    const active = game.view().events?.active;
+    const choice = active?.choices.find((item) => item.available);
+    expect(choice).toBeTruthy();
+    game.actions.resolveEvent(choice!.id);
+
+    const entry = (game.view().events?.codex ?? []).find((item) => item.defId === "env_red_dawn");
+    expect(entry).toBeTruthy();
+    expect(entry!.seen).toBeGreaterThanOrEqual(1);
+    expect(entry!.chosen).toBe(1);
+    expect(entry!.branches).toBe(1);
+    expect(entry!.branchLabels.length).toBe(1);
+    expect(game.view().events?.chains ?? []).toEqual([]);
+  });
+
+  it("event chains archive groups multi-stage history", () => {
+    const game = makeGame("CHAIN-ARCHIVE", "easy");
+    const state = game.state;
+    state.events!.pending = [{
+      defId: "env_red_dawn",
+      triggerTurn: state.civ.turn,
+      triggerYear: state.yearsElapsed,
+      context: "链",
+      chainId: "env_red_dawn",
+      stage: 2,
+    }];
+    const active = game.view().events?.active;
+    const choice = active?.choices.find((item) => item.available);
+    expect(choice).toBeTruthy();
+    game.actions.resolveEvent(choice!.id);
+
+    const chains = game.view().events?.chains ?? [];
+    expect(chains.length).toBe(1);
+    expect(chains[0].chainId).toBe("env_red_dawn");
+    expect(chains[0].stages[0].stage).toBe(2);
+    expect(chains[0].title.length).toBeGreaterThan(0);
+  });
+
+  it("cycle succession keeps at most 3 chain follow-ups", () => {
+    const game = makeGame("CYCLE-CHAIN", "easy");
+    const state = game.state;
+    state.cycle = { index: 1, startedYear: 0, targetYears: 1, records: [] };
+    state.events!.chainQueue = Array.from({ length: 5 }, (_, index) => ({
+      eventId: "env_dust_storm",
+      dueTurn: 10 + index,
+      weight: 1,
+      fromEventId: "env_red_dawn",
+      label: "余波 " + index,
+      chainId: "env_red_dawn",
+      stage: index + 2,
+    }));
+
+    for (let i = 0; i < 4; i += 1) game.advanceTurn();
+
+    expect(state.cycle!.index).toBe(2);
+    expect(state.events!.chainQueue).toHaveLength(3);
+    expect(state.events!.chainQueue![0].label).toBe("余波 2");
+  });
+
+  it("cycle completion inherits 80% resources, keeps tech and replaces all ministers", () => {
+    const game = makeGame("CYCLE-GAME", "easy");
+    const state = game.state;
+    /* 把首轮压缩到 1 年，两个回合后必然完成一次换代。 */
+    state.cycle = { index: 1, startedYear: 0, targetYears: 1, records: [] };
+    state.civ.resources.food.amount = 1000;
+    const techBefore = state.tech.researched.length;
+    const ministersBefore = DEPARTMENT_ORDER.map((dept) => state.politics?.ministers[dept]?.id);
+
+    for (let i = 0; i < 4; i += 1) game.advanceTurn();
+
+    expect(state.cycle!.index).toBe(2);
+    expect(state.cycle!.records).toHaveLength(1);
+    expect(state.cycle!.records[0].grade).toBeTruthy();
+    expect(Number.isFinite(state.cycle!.records[0].points)).toBe(true);
+    /* 换代叙事：原因必填，编年史短句以「毁于「」开头。 */
+    expect(state.cycle!.records[0].causeTitle).toBeTruthy();
+    expect(state.cycle!.records[0].endReason.startsWith("毁于「")).toBe(true);
+    expect(state.tech.researched.length).toBe(techBefore);
+    /* 继承后为 800，随后几回合的产出会补回一部分；只要求低于原始 1000。 */
+    expect(state.civ.resources.food.amount).toBeLessThan(1000);
+    const ministersAfter = DEPARTMENT_ORDER.map((dept) => state.politics?.ministers[dept]?.id);
+    for (const id of ministersAfter) {
+      expect(ministersBefore.indexOf(id)).toBe(-1);
+      expect(id).toBeTruthy();
+    }
   });
 
   it("survives a long accelerated run without numeric breakage and updates hazards", () => {
@@ -409,5 +532,35 @@ describe("game integration", () => {
       Math.hypot(s.pos.x - before[i].x, s.pos.y - before[i].y, s.pos.z - before[i].z) > 0.01);
     expect(moved).toBe(true);
     expect(state.observation.stars.A.known.position).toBe(true);
+  });
+});
+describe("读档后的延迟结算自愈", () => {
+  it("过期倒计时在读档时立刻补出报告，暂停可以解除", () => {
+    const game = makeOverdueSave();
+    expect(game.state.events?.pendingOutcome).toBeNull();
+    expect(game.state.events?.outcomeReport).not.toBeNull();
+    expect(game.pausedState).toBe(true);
+    game.togglePause();
+    expect(game.pausedState).toBe(false);
+  });
+
+  it("未到期的倒计时不会被提前结算", () => {
+    const state = createGameState({ seed: "PAUSE-KEEP", difficulty: "normal", mode: "normal" });
+    state.meta.elapsedRealSeconds = 10;
+    state.events = {
+      ...state.events,
+      pendingOutcome: {
+        defId: "env_red_dawn", title: "赤色黎明", category: "environment",
+        choiceId: "shield", choiceLabel: "加固遮光板", outcome: "测试", turn: 1, year: 1,
+        dueElapsedSeconds: 40, summary: "测试结算", effects: [], followUpTitle: null,
+      } as unknown as NonNullable<typeof state.events>["pendingOutcome"],
+      outcomeReport: null,
+    } as typeof state.events;
+    const game = new Game(state, { onReturnToMenu: () => {}, autosaveIntervalSeconds: 0 });
+    expect(game.state.events?.pendingOutcome).not.toBeNull();
+    expect(game.state.events?.outcomeReport).toBeNull();
+    /* 即便倒计时未到期，也必须允许解除暂停（倒计时会按真实时间走完）。 */
+    game.togglePause();
+    expect(game.pausedState).toBe(false);
   });
 });

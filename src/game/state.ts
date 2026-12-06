@@ -6,6 +6,8 @@ import { CALENDAR_START_YEAR, DIFFICULTIES, SAVE_VERSION } from "../core/constan
 import type { GameState, LogEntry, NewGameOptions } from "../core/types";
 import { generateGalaxy } from "../generation/galaxy";
 import { createCivilizationState } from "../civilization/state";
+import { createCycleState } from "../civilization/cycle";
+import { eraMultipliers } from "../environment/era";
 import { createInitialBuildingState } from "../buildings/system";
 import { createTechState, getTechMultipliers } from "../technology/system";
 import { createHazardState } from "../events/hazards";
@@ -17,9 +19,11 @@ import type { ObservationContext } from "../observation/observation";
 /** Build the observation context passed into every observation-system call. */
 export function observationContextFor(state: GameState): ObservationContext {
   const mult = getTechMultipliers(state.tech);
+  /* 乱纪元大气与尘暴更剧烈：同样的设备与人员，读数更糊。 */
+  const eraNoise = eraMultipliers(state.environment.surfaceTempC).observationNoise;
   return {
     level: state.observation.level,
-    difficultyNoise: DIFFICULTIES[state.meta.difficulty].observationNoise,
+    difficultyNoise: DIFFICULTIES[state.meta.difficulty].observationNoise * eraNoise,
     techObservationMultiplier: Math.max(0, mult.observation - 1),
     techPredictionMultiplier: Math.max(0, mult.prediction - 1),
     efficiency: state.observation.efficiency,
@@ -111,6 +115,7 @@ export function createGameState(opts: NewGameOptions): GameState {
     hazards: createHazardState(),
     politics,
     events,
+    cycle: createCycleState(seed),
     log: logs,
     nextLogId: logId,
     yearsElapsed: 0,

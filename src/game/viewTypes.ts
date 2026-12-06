@@ -48,6 +48,29 @@ export interface ViewMeta {
   endingTitle: string | null;
   defeatReason: string | null;
   modeHint: string;
+  /** Phase 3：文明轮次与本轮存续进度。 */
+  cycleIndex: number;
+  cycleStartedYear: number;
+  cycleTargetYears: number;
+  /** 换代后剩余的软着陆回合数（0 = 已稳定）。 */
+  cycleSettleTurns: number;
+  /** 已完成的历次文明结算记录（新 → 旧，最多 20 条）。 */
+  cycleRecords: {
+    index: number;
+    startedYear: number;
+    endedYear: number;
+    survivedYears: number;
+    targetYears: number;
+    endReason: string;
+    grade: string | null;
+    points: number | null;
+    detail: string | null;
+    /** 换代叙事：毁灭原因（旧存档为 null）。 */
+    causeTitle: string | null;
+    causeCategory: string | null;
+    causeDetail: string | null;
+    causeIllustration: string | null;
+  }[];
 }
 
 export interface ResourceView {
@@ -718,6 +741,33 @@ export interface ActiveEventView {
   choices: EventChoiceView[];
   triggerYear: number;
   context: string;
+  /** 事件链根事件 id（独立事件为 null）。 */
+  chainId: string | null;
+  /** 事件链幕次：根事件为 1，后续每幕 +1。 */
+  chainStage: number;
+}
+
+export interface EventChainView {
+  chainId: string;
+  /** 链根事件标题。 */
+  title: string;
+  /** 按幕次升序。 */
+  stages: { stage: number; title: string; year: number; choiceLabel: string }[];
+  /** 最近一幕的年份，用于排序。 */
+  lastYear: number;
+}
+
+export interface EventCodexEntryView {
+  defId: string;
+  title: string;
+  /** 出现过几次。 */
+  seen: number;
+  /** 累计做出过几次抉择。 */
+  chosen: number;
+  /** 走过的不同分支数。 */
+  branches: number;
+  /** 分支名（用于悬停/展开）。 */
+  branchLabels: string[];
 }
 
 export interface EventHistoryView {
@@ -725,11 +775,20 @@ export interface EventHistoryView {
   defId: string;
   title: string;
   category: EventCategory;
+  /** 分类中文名（用于历史记录回看）。 */
+  categoryName: string;
   turn: number;
   year: number;
   choiceLabel: string;
+  /** 选择时写下的结果叙述。 */
   outcome: string;
+  /** 实际落地效果的量化摘要，例如“人口 -3% · 稳定度 +2”；旧存档可能为空。 */
+  effectsSummary: string;
   illustration: string;
+  /** 事件链根事件 id（独立事件为 null）。 */
+  chainId: string | null;
+  /** 事件链幕次（根事件为 1）。 */
+  chainStage: number;
 }
 
 export interface EventOutcomePendingView {
@@ -759,6 +818,12 @@ export interface EventsView {
   /** 已到期的量化结算报告；由 UI 自动打开并确认。 */
   outcomeReport: EventOutcomeView | null;
   history: EventHistoryView[];
+  /** 已排期、尚未落地的链后续（供图鉴展示“下一幕”）。 */
+  upcomingChains: { label: string; dueTurn: number; stage: number }[];
+  /** 图鉴统计：见过/抉择/分支数（仅统计触发过的事件）。 */
+  codex: EventCodexEntryView[];
+  /** 事件链档案：按链根分组的多幕记录（新 → 旧）。 */
+  chains: EventChainView[];
   /** 当前生效的事件链/概率修正，供玩家理解“上一回合的影响”。 */
   modifiers: { label: string; multiplier: number; tone: "up" | "down" }[];
   totalTriggered: number;
@@ -957,6 +1022,11 @@ export interface SceneRenderer {
   /** Programmatic zoom helpers used by UI buttons. */
   zoomBy(factor: number): void;
   resetView(): void;
+  /**
+   * 平滑聚焦到指定天体并推近到近景；省略 target 时使用当前选中项。
+   * 无选中/未知目标时退化为复位视野。
+   */
+  focusSelection(target?: RenderScene["selection"]): void;
 }
 
 /* ------------------------------------------------------------------ *

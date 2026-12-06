@@ -256,11 +256,18 @@ export function createGameScreen(ctx: UiContext): ScreenHandle {
   // stall the simulation loop). Failures are harmless: 2D keeps working.
   const prefetchTimer = setTimeout(() => {
     if (destroyed) return;
+    /* v3 主界面不显示旧 3D 舞台；需要时由观测页按需加载，避免预先拉 580KB。 */
+    if (isLegacyStageHidden()) return;
     void import("../render3d/index").catch((error) => {
       console.warn("[trisolaris] 3D module prefetch failed", error);
     });
   }, 2000);
   subscriptions.push(() => clearTimeout(prefetchTimer));
+
+  /** v3 表盘界面会隐藏旧 2D/3D 舞台（body.tri-v3-body）。 */
+  function isLegacyStageHidden(): boolean {
+    return typeof document !== "undefined" && document.body.classList.contains("tri-v3-body");
+  }
 
   function tick(now: number): void {
     if (destroyed) return;
@@ -288,7 +295,12 @@ export function createGameScreen(ctx: UiContext): ScreenHandle {
         });
       }
       let sceneForCenter: RenderScene | null = null;
-      if (viewMode === "3d" && renderer3d) {
+      if (isLegacyStageHidden()) {
+        /* v3 只显示表盘界面，旧 2D/3D 舞台整块 display:none + opacity:0。
+           这里如果继续绘制，等于每帧为隐形画布做一次完整渲染；直接跳过。
+           观测页有自己的渲染器实例，不依赖主循环。 */
+        currentScene = null;
+      } else if (viewMode === "3d" && renderer3d) {
         renderer3d.frame(api.scene3d(), dt);
       } else {
         const scene = api.scene();

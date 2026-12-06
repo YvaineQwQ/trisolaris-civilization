@@ -142,6 +142,12 @@ export function buildEventModal(shell: GameShell, close: () => void): ModalInsta
         cls: "tri-eventdoc-choice",
         attrs: { type: "button", "data-eventdoc-choice": choice.id, "data-risk": choice.risk ?? "none" },
       });
+      /* 按效果净值给整行上色：增益绿 / 减益红 / 中性灰。 */
+      const netTone = choice.effects.reduce(
+        (sum, effect) => sum + (effect.tone === "gain" ? 1 : effect.tone === "loss" ? -1 : 0),
+        0,
+      );
+      button.classList.add(netTone > 0 ? "is-gain" : netTone < 0 ? "is-loss" : "is-neutral");
       const numNode = el("span", { cls: "tri-eventdoc-choicenum", text: String(index + 1).padStart(2, "0") });
       const main = el("span", { cls: "tri-eventdoc-choicemain" });
       main.appendChild(el("span", { cls: "tri-eventdoc-choicelabel", text: choice.label }));

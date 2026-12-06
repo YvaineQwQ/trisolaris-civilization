@@ -16,7 +16,7 @@ import type {
 } from "../../src/core/types";
 import { createCivilizationState, BASE_RESOURCE_CAPACITY, RESOURCE_IDS } from "../../src/civilization";
 import { createTechState } from "../../src/technology";
-import { BASE_YEARS_PER_SECOND, TURN_YEARS } from "../../src/core/constants";
+import { TURN_YEARS } from "../../src/core/constants";
 import { createHazardState } from "../../src/events/hazards";
 import { EVENT_CATEGORY_NAMES, EVENT_DEFS, getEventDef } from "../../src/events/definitions";
 import {
@@ -25,6 +25,7 @@ import {
   EVENT_INTERVAL_MAX,
   EVENT_INTERVAL_MIN,
   EVENT_OUTCOME_DELAY_SECONDS,
+  FIRST_EVENT_TURN_MIN,
   MAX_PENDING_EVENTS,
   acknowledgeEventOutcome,
   forecastEventEffects,
@@ -190,6 +191,8 @@ describe("事件内容完整性", () => {
     const problems: string[] = [];
     const placeholder = /TODO|lorem|占位|待补|TBD|xxx/i;
     for (const def of EVENT_DEFS) {
+      /* 政治事件是另一套议程式文案规格，不套用随机事件的 short/body 字数区间。 */
+      if (def.tags.includes("politics")) continue;
       const shortLen = Array.from(def.short).length;
       const bodyLen = Array.from(def.body).length;
       if (shortLen < 20 || shortLen > 40) problems.push(def.id + " short=" + shortLen);
@@ -353,8 +356,9 @@ describe("初始状态与可复现性", () => {
     expect(a.flags).toEqual([]);
     expect(a.modifiers).toEqual({});
     expect(a.triggeredTotal).toBe(0);
-    expect(a.nextRollTurn).toBeGreaterThanOrEqual(36);
-    expect(a.nextRollTurn).toBeLessThanOrEqual(40);
+    /* Phase 3：首个事件约 2 年（4–5 回合），rng 抖动最多 +3 回合。 */
+    expect(a.nextRollTurn).toBeGreaterThanOrEqual(FIRST_EVENT_TURN_MIN);
+    expect(a.nextRollTurn).toBeLessThanOrEqual(FIRST_EVENT_TURN_MIN + 4);
     const c = createEventState("SEED-OTHER");
     expect(c.nextRollTurn).toBeGreaterThanOrEqual(1);
   });
@@ -749,11 +753,13 @@ describe("概率与事件链机制", () => {
 
 
 describe("v1.5 事件节奏 / 量化 / 30 秒延迟结算", () => {
-  it("间隔约 90 秒（1x 下 44–48 回合），且难度/时代修正后仍在合理范围", () => {
-    const minSeconds = EVENT_INTERVAL_MIN * TURN_YEARS / BASE_YEARS_PER_SECOND;
-    const maxSeconds = EVENT_INTERVAL_MAX * TURN_YEARS / BASE_YEARS_PER_SECOND;
-    expect(minSeconds).toBeGreaterThanOrEqual(85);
-    expect(maxSeconds).toBeLessThanOrEqual(100);
+  it("间隔约 15 年（30–32 回合），且难度/时代修正后仍在合理范围", () => {
+    /* Phase 3 年主轴：EVENT_INTERVAL_YEARS = 15，回合数由 core/timeline 换算。 */
+    const minYears = (EVENT_INTERVAL_MIN * TURN_YEARS);
+    const maxYears = (EVENT_INTERVAL_MAX * TURN_YEARS);
+    expect(minYears).toBeGreaterThanOrEqual(14);
+    expect(maxYears).toBeLessThanOrEqual(17);
+    expect(EVENT_INTERVAL_MIN).toBeGreaterThanOrEqual(24);
     expect(EVENT_OUTCOME_DELAY_SECONDS).toBe(30);
   });
 
@@ -828,5 +834,55 @@ describe("v1.5 事件节奏 / 量化 / 30 秒延迟结算", () => {
     };
     expect(acknowledgeEventOutcome(state)).toBe(true);
     expect(acknowledgeEventOutcome(state)).toBe(false);
+  });
+});
+
+describe("事件链（chainId / stage）", () => {
+  it("父事件排期后续：链根沿用父事件，幕次 +1", () => {
+    const ctx = makeCtx({ era: 2, stability: 60, population: 1200 });
+    const state = createEventState("CHAIN-E2E");
+    const def = getEventDef("env_red_dawn")!;
+    state.pending = [{ defId: def.id, triggerTurn: 0, triggerYear: 0, context: "测试" }];
+    const choice = def.choices.find((c) => isChoiceAvailable(c, ctx, state).ok) ?? def.choices[0];
+
+    const res = resolveEventChoice(state, choice.id, ctx);
+    expect(res.ok).toBe(true);
+    expect(res.historyEntry?.stage).toBe(1);
+    expect(res.followUp).toBeTruthy();
+    expect(res.followUp?.chainId).toBe(def.id);
+    expect(res.followUp?.stage).toBe(2);
+  });
+
+  it("链后续到期后以同一链根、第 2 幕进入待决", () => {
+    const ctx = makeCtx({ era: 2, stability: 60, population: 1200 });
+    const state = createEventState("CHAIN-E2E");
+    const def = getEventDef("env_red_dawn")!;
+    state.pending = [{ defId: def.id, triggerTurn: 0, triggerYear: 0, context: "测试" }];
+    const choice = def.choices.find((c) => isChoiceAvailable(c, ctx, state).ok) ?? def.choices[0];
+    const res = resolveEventChoice(state, choice.id, ctx);
+    const dueTurn = res.followUp!.dueTurn;
+
+    /* 清掉 30 秒结算阻塞，让到期的链后续优先落地。 */
+    state.pendingOutcome = null;
+    state.outcomeReport = null;
+    const pending = maybeTriggerEvent(state, { ...ctx, turn: dueTurn });
+    expect(pending?.chainId).toBe(def.id);
+    expect(pending?.stage).toBe(2);
+    expect(pending?.context).toContain("第 2 幕");
+  });
+
+  it("链上事件再次结算时幕次保持并写入历史", () => {
+    const ctx = makeCtx({ era: 2, stability: 60, population: 1200 });
+    const state = createEventState("CHAIN-E2E");
+    const child = getEventDef("env_dust_storm")!;
+    state.pending = [{
+      defId: child.id, triggerTurn: 3, triggerYear: 1.5, context: "链",
+      chainId: "env_red_dawn", stage: 2,
+    }];
+    const choice = child.choices.find((c) => isChoiceAvailable(c, ctx, state).ok) ?? child.choices[0];
+    const res = resolveEventChoice(state, choice.id, ctx);
+    expect(res.ok).toBe(true);
+    expect(res.historyEntry?.chainId).toBe("env_red_dawn");
+    expect(res.historyEntry?.stage).toBe(2);
   });
 });

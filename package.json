@@ -1,9 +1,9 @@
 {
   "name": "trisolaris-civilization",
   "private": true,
-  "version": "1.7.0",
+  "version": "1.9.0",
   "type": "module",
-  "description": "TRISOLARIS: CIVILIZATION â€?a hard sci-fi 3D three-body civilization strategy game",
+  "description": "TRISOLARIS: CIVILIZATION - a hard sci-fi 3D three-body civilization strategy game",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5173",
     "build": "tsc --noEmit && vite build",
@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "font:subset": "node scripts/subset-fonts.mjs",
     "test:e2e": "node tests/e2e/run-acceptance.mjs --url http://127.0.0.1:5173/",
     "serve": "vite preview --host 127.0.0.1 --port 4173",
     "test:e2e:subset": "node tests/e2e/run-subset.mjs --url http://127.0.0.1:5173/",
@@ -23,6 +24,8 @@
     "@types/node": "^22.10.5",
     "@types/three": "^0.170.0",
     "jsdom": "^25.0.1",
+    "sharp": "^0.35.5",
+    "subset-font": "^2.9.0",
     "typescript": "^5.7.2",
     "vite": "^6.0.7",
     "vitest": "^2.1.8"

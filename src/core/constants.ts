@@ -24,6 +24,23 @@ export const MAX_STEPS_PER_FRAME = 4000;
 
 /** One civilization turn covers this many simulated years. */
 export const TURN_YEARS = 0.5;
+
+/* ------------------------------------------------------------------ *
+ *  Phase 3 年主轴（玩法层以“年”为对外单位，回合仍是结算粒度）
+ * ------------------------------------------------------------------ */
+
+/**
+ * 随机事件的目标间隔（年）。换算成回合见 core/timeline.ts。
+ * 2026-11-28 产品决定：3 年过于密集，改为 15 年，给玩家留出观测/建设/备灾时间。
+ */
+export const EVENT_INTERVAL_YEARS = 15;
+/** 文明结算周期（年）：首轮 100–300 随机，之后每轮 +20–30。 */
+export const CIV_CYCLE_YEARS_MIN = 100;
+export const CIV_CYCLE_YEARS_MAX = 300;
+export const CIV_CYCLE_GROWTH_MIN = 20;
+export const CIV_CYCLE_GROWTH_MAX = 30;
+/** 周期上限，避免无限膨胀后单局永远等不到结算。 */
+export const CIV_CYCLE_MAX_YEARS = 600;
 /** Base simulation speed: simulated years per real second at 1x. */
 export const BASE_YEARS_PER_SECOND = 0.25;
 export const TIME_SPEEDS = [0, 0.5, 1, 2, 4, 8, 16, 32] as const;
@@ -42,9 +59,9 @@ export const STAR_COLORS: Record<string, string> = {
 };
 
 export const STAR_BASE_NAMES: Record<string, string> = {
-  A: "赤曜",
-  B: "青曜",
-  C: "幽曜",
+  A: "阿尔法",
+  B: "贝塔",
+  C: "伽马",
 };
 
 export const STAR_BASE_COLOR_NAMES: Record<string, string> = {
@@ -288,6 +305,6 @@ export const ERAS: import("./types").EraDef[] = [
 
 export const SAVE_DB_NAME = "trisolaris-db";
 export const SAVE_STORE = "saves";
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 export const MAX_LOG_ENTRIES = 500;
 export const MAX_TRAIL_RENDER_POINTS = 900;

@@ -625,7 +625,24 @@ export function drawLabels(
       placed = rect;
       break;
     }
-    if (!placed) continue;
+    if (!placed) {
+      /* 兜底：贴边天体的标签向内收进画布，而不是直接丢弃（避免“半个标签被裁”）。 */
+      const fallback: Rect = {
+        x: Math.min(Math.max(candidates[0].x, 10), Math.max(10, width - m.w - 10)),
+        y: Math.min(Math.max(candidates[0].y, 10), Math.max(10, height - m.h - 10)),
+        w: m.w,
+        h: m.h,
+      };
+      let hit = false;
+      for (let b = 0; b < blocked.length; b++) {
+        if (overlaps(fallback, blocked[b], 4)) {
+          hit = true;
+          break;
+        }
+      }
+      if (hit) continue;
+      placed = fallback;
+    }
 
     const color = item.star.color || PALETTE.accent;
     const edge = boxEdgePoint(placed, item.p);

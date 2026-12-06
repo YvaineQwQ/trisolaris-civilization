@@ -24,6 +24,7 @@ import {
   MINISTER_TRAIT_IDS,
   MINISTER_TRAIT_MAP,
   MINISTER_GIVEN_NAMES,
+  DEPARTMENT_GIVEN_NAMES,
   MINISTER_SURNAMES,
   POLITICS_CONFIG,
   type MinisterTraitEx,
@@ -171,10 +172,14 @@ export function rollCapitalLoss(rng: PoliticsRng): number {
   return rng.int(3, 6);
 }
 
-/** 从姓名池取一个未被占用的姓名（768 种组合，正常规模下不会耗尽）。 */
-function pickUniqueName(rng: PoliticsRng, usedNames: Set<string>): string {
+/**
+ * 从姓名池取一个未被占用的姓名。
+ * 名字按部门取（科研叫 Kepler、工业叫 Forge、军事叫 Bastion…），姓氏共用。
+ */
+function pickUniqueName(rng: PoliticsRng, usedNames: Set<string>, department: DepartmentId): string {
+  const given = DEPARTMENT_GIVEN_NAMES[department] ?? MINISTER_GIVEN_NAMES;
   for (let attempt = 0; attempt < 256; attempt++) {
-    const name = rng.pick(MINISTER_SURNAMES) + rng.pick(MINISTER_GIVEN_NAMES);
+    const name = rng.pick(given) + " " + rng.pick(MINISTER_SURNAMES);
     if (!usedNames.has(name)) {
       usedNames.add(name);
       return name;
@@ -183,7 +188,7 @@ function pickUniqueName(rng: PoliticsRng, usedNames: Set<string>): string {
   let serial = 2;
   let name = "";
   do {
-    name = rng.pick(MINISTER_SURNAMES) + rng.pick(MINISTER_GIVEN_NAMES) + "·" + serial;
+    name = rng.pick(given) + " " + rng.pick(MINISTER_SURNAMES) + " " + serial;
     serial++;
   } while (usedNames.has(name));
   usedNames.add(name);
@@ -257,7 +262,7 @@ export function generateMinister(
 
   return {
     id: "m-" + id,
-    name: pickUniqueName(rng, usedNames),
+    name: pickUniqueName(rng, usedNames, department),
     department,
     factions,
     competence: clamp(Math.round(competence), POLITICS_CONFIG.competenceMin, POLITICS_CONFIG.competenceMax),

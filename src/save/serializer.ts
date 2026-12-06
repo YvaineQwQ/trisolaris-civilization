@@ -3,10 +3,12 @@
  * GameState is plain JSON data (no functions/classes), so serialization is a
  * versioned envelope with structural validation on import.
  */
-import { SAVE_VERSION } from "../core/constants";
+import { SAVE_VERSION, STAR_BASE_NAMES } from "../core/constants";
+import { DEPARTMENT_GIVEN_NAMES, MINISTER_GIVEN_NAMES, MINISTER_SURNAMES } from "../politics/definitions";
 import type { GameState, NewGameOptions } from "../core/types";
 import { createEventState } from "../events/system";
 import { createPoliticsState } from "../politics/system";
+import { createCycleState } from "../civilization/cycle";
 import type { SaveSlotMeta } from "../game/viewTypes";
 
 export interface SaveFileEnvelope {
@@ -45,7 +47,59 @@ export function validateGameState(raw: unknown): ParseResult {
   if (!s.buildings || !s.tech) return { ok: false, error: "存档缺少建筑或科技数据" };
   if (!s.hazards) return { ok: false, error: "存档缺少灾害数据" };
   if (typeof s.yearsElapsed !== "number") return { ok: false, error: "存档缺少游戏时间" };
+  migrateDisplayNames(raw as GameState);
   return { ok: true, state: raw as GameState };
+}
+
+/* ------------------------------------------------------------------ *
+ *  旧存档显示名迁移：星名改阿尔法/贝塔/伽马，部长名改英文部门名
+ * ------------------------------------------------------------------ */
+
+const LEGACY_STAR_NAMES = new Set(["赤曜", "青曜", "幽曜"]);
+
+function stableIndex(text: string, mod: number): number {
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return Math.abs(hash) % Math.max(1, mod);
+}
+
+function englishMinisterName(department: string, seedText: string): string {
+  const given = DEPARTMENT_GIVEN_NAMES[department] ?? MINISTER_GIVEN_NAMES;
+  const g = given[stableIndex(seedText + "|g", given.length)];
+  const s = MINISTER_SURNAMES[stableIndex(seedText + "|s", MINISTER_SURNAMES.length)];
+  return g + " " + s;
+}
+
+/** 幂等：只改「仍是旧中文名」的条目，新存档不受影响。 */
+function migrateDisplayNames(state: GameState): void {
+  const stars = state.observation?.stars;
+  if (stars) {
+    for (const id of Object.keys(stars)) {
+      const est = stars[id as keyof typeof stars];
+      if (!est) continue;
+      const base = STAR_BASE_NAMES[id];
+      if (base && (!est.name || LEGACY_STAR_NAMES.has(est.name) || est.name.includes("曜"))) {
+        est.name = base;
+      }
+    }
+  }
+  const politics = state.politics;
+  if (!politics) return;
+  const rename = (minister: { id?: string; name?: string; department?: string } | null | undefined): void => {
+    if (!minister || !minister.name) return;
+    if (!/[\u4e00-\u9fa5]/.test(minister.name)) return;
+    minister.name = englishMinisterName(String(minister.department ?? "administration"), String(minister.id ?? minister.name));
+  };
+  const ministers = politics.ministers as Record<string, { id?: string; name?: string; department?: string } | null>;
+  for (const key of Object.keys(ministers ?? {})) {
+    const minister = ministers[key];
+    if (minister && !minister.department) minister.department = key;
+    rename(minister);
+  }
+  for (const candidate of politics.candidates ?? []) rename(candidate as { id?: string; name?: string; department?: string });
 }
 
 export function parseGameFile(text: string): ParseResult & { savedAt?: number } {
@@ -64,21 +118,27 @@ export function parseGameFile(text: string): ParseResult & { savedAt?: number } 
     return { ok: false, error: "不是《三体纪元》存档文件" };
   }
   if (envelope.version !== SAVE_VERSION) {
-    // v1.3: migrate a v2 save by creating the new politics/events state from
-    // the same seed (content-facing systems are deterministic on seed).
-    if (envelope.version === 2) {
+    // v2 → 当前：补 politics / events / cycle；v3 → 当前：只补 cycle。
+    // 三者都由 seed 决定，属于纯派生数据，不会篡改玩家进度。
+    if (envelope.version === 2 || envelope.version === 3) {
       const migrated = validateGameState(envelope.state);
       if (!migrated.ok || !migrated.state) return migrated;
       const state = migrated.state;
       const seed = String(state.meta?.seed ?? "TRISOLARIS-2187");
-      state.politics = state.politics ?? createPoliticsState(seed);
-      state.events = state.events ?? createEventState(seed + "|events");
+      if (envelope.version === 2) {
+        state.politics = state.politics ?? createPoliticsState(seed);
+        state.events = state.events ?? createEventState(seed + "|events");
+      }
+      state.cycle = state.cycle ?? createCycleState(seed);
       state.version = SAVE_VERSION;
       return { ok: true, state, savedAt: envelope.savedAt };
     }
     return { ok: false, error: `存档版本不兼容（文件 v${envelope.version}，游戏 v${SAVE_VERSION}）` };
   }
   const result = validateGameState(envelope.state);
+  if (result.ok && result.state && !result.state.cycle) {
+    result.state.cycle = createCycleState(String(result.state.meta?.seed ?? "TRISOLARIS-2187"));
+  }
   return { ...result, savedAt: envelope.savedAt };
 }
 
