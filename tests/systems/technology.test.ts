@@ -66,6 +66,7 @@ import {
 } from "../../src/technology";
 import type { TechState } from "../../src/core/types";
 import { ERA_MAX, ERAS, OBSERVATORY_LEVELS } from "../../src/core/constants";
+import { TECH_COST_SCALE } from "../../src/core/balance";
 
 const ASTRO_CHAIN = [
   "astro_basic",
@@ -197,16 +198,17 @@ describe("科技树 v6 完整性（192 项 · 9 分支 · 6 时代）", () => {
   });
 
   it("成本按 6 时代梯度收敛", () => {
-    const ranges: Record<number, [number, number]> = {
+    /* v1.9.2：科技成本统一乘 TECH_COST_SCALE，区间按同一倍率放大后校验梯度不被破坏。 */
+    const baseRanges: Record<number, [number, number]> = {
       1: [35, 50], 2: [110, 150], 3: [300, 360], 4: [680, 760], 5: [1550, 1650], 6: [3150, 3250],
     };
     for (const tech of TECH_DEFS) {
-      const [min, max] = ranges[tech.tier];
-      expect(tech.cost, `${tech.id} 成本不在 E${tech.tier} 区间`).toBeGreaterThanOrEqual(min);
-      expect(tech.cost, `${tech.id} 成本不在 E${tech.tier} 区间`).toBeLessThanOrEqual(max);
+      const [baseMin, baseMax] = baseRanges[tech.tier];
+      expect(tech.cost, `${tech.id} 成本不在 E${tech.tier} 区间`).toBeGreaterThanOrEqual(Math.floor(baseMin * TECH_COST_SCALE));
+      expect(tech.cost, `${tech.id} 成本不在 E${tech.tier} 区间`).toBeLessThanOrEqual(Math.ceil(baseMax * TECH_COST_SCALE));
     }
     expect(totalTechCost()).toBe(TECH_DEFS.reduce((sum, tech) => sum + tech.cost, 0));
-    expect(totalTechCost()).toBeGreaterThan(150000);
+    expect(totalTechCost()).toBeGreaterThan(150000 * TECH_COST_SCALE * 0.95);
   });
 
   it("保留全部 v1.3 旧 id（含重命名项的旧 id）,新名符合时代语义", () => {
@@ -424,9 +426,16 @@ describe("研究推进、学派重心、发展纲领、资源倾斜、加速研�
     expect(partial.spent).toBeCloseTo(20, 9);
     expect(state.progress).toBeCloseTo(20, 9);
     expect(activeResearchInfo(state)?.remaining).toBeCloseTo(def.cost - 20, 9);
+    /* v1.9.2：第二项不再挤掉已有进度，而是占用第二个研究槽，两槽平分预算。 */
     const switched = startResearch(state, "industry_basic", 1);
     expect(switched.ok).toBe(true);
-    expect(switched.notice).toContain("进度");
+    expect(switched.notice ?? "").toContain("研究槽");
+    const split = advanceResearch(state, 20);
+    expect(split.spent).toBeCloseTo(20, 9);
+    expect(state.progress).toBeCloseTo(20 + 10, 9);
+    /* 中止第一槽后，第二槽自动前移。 */
+    expect(cancelResearch(state, "energy_basic")).toBe(true);
+    expect(state.activeTech).toBe("industry_basic");
     expect(cancelResearch(state)).toBe(true);
     expect(state.activeTech).toBeNull();
     expect(advanceResearch(state, 500)).toEqual({ completedId: null, spent: 0 });

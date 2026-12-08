@@ -11,6 +11,7 @@ import { append, clear, el, on, setText } from "./dom";
 import { deriveChronicleFromView, chronicleSignature, chronicleKindCounts } from "../events/chronicle";
 import type { ChronicleEntry } from "../events/chronicle";
 import { TIME_SPEEDS, TURN_YEARS } from "../core/constants";
+import { speedStressFor } from "../core/balance";
 import { ERA_CHAOTIC_TEMP_HIGH, ERA_CHAOTIC_TEMP_LOW, eraMultipliers } from "../environment/era";
 import { inheritRatioForGrade } from "../civilization/cycle";
 import { causeAccentVar } from "../civilization/cycle-causes";
@@ -2089,8 +2090,16 @@ export function createGameV3(shell: GameShell): GameV3Handle {
 
     for (const btn of speedButtons) {
       const index = Number(btn.dataset.speed);
+      const speedValue = TIME_SPEEDS[index] ?? 0;
+      const stress = speedStressFor(speedValue);
       btn.classList.toggle("is-active", !meta.paused && index === meta.speedIndex);
+      btn.classList.toggle("has-stress", stress.stabilityPenalty > 0);
+      btn.title = stress.label ? speedValue + "× · " + stress.label : "设置速度 " + speedValue + "×";
     }
+    setText(speedTitle, (() => {
+      const stress = speedStressFor(TIME_SPEEDS[meta.speedIndex] ?? 0);
+      return stress.label ? "时间流速 / TIME · " + stress.label : "时间流速 / TIME";
+    })());
     setText(mastFile, "档案编号 TRS-EC-" + String(1000 + meta.turn).slice(-4));
 
     /* 数据详情打开时是快照：这里做 1 秒节流的局部重绘，并保留滚动位置。 */

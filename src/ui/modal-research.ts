@@ -154,7 +154,7 @@ export function buildResearchModal(shell: GameShell, _close: () => void): ModalI
       return;
     }
     if (action === "cancel") {
-      api.actions.cancelResearch();
+      api.actions.cancelResearch(target.dataset.techId || undefined);
       shell.requestRefresh();
       return;
     }
@@ -177,6 +177,7 @@ export function buildResearchModal(shell: GameShell, _close: () => void): ModalI
     if (!tech) return "";
     return [
       tech.researchedTotal, tech.totalTechs, tech.activeTechId ?? "-",
+      (tech.activeResearches ?? []).map((slot) => slot.techId).join("+"),
       tech.schoolFocus ?? "-",
       tech.doctrines.map((group) => group.id + ":" + (group.chosenTechId ?? "-")).join("|"),
       (tech.development?.categories ?? []).join(","),
@@ -204,33 +205,51 @@ export function buildResearchModal(shell: GameShell, _close: () => void): ModalI
       return;
     }
     const science = view.civ.science;
+    const scienceStock = view.resources.find((item) => item.id === "science") ?? null;
     const left = el("div", { cls: "tri-v6-headmain" });
     left.appendChild(el("span", { cls: "tri-v6-kicker", text: "// RESEARCH TREE v1.6 · 9 分支 × 6 时代 × " + tech.totalTechs + " 项" }));
     const active = el("div", { cls: "tri-v6-active" });
-    active.appendChild(el("span", { cls: "tri-v6-activename", text: science.activeTechName ?? "无在研项目" }));
-    if (science.activeTechName) {
-      active.appendChild(el("span", {
+    const slots = tech.activeResearches ?? [];
+    if (slots.length === 0) {
+      active.appendChild(el("span", { cls: "tri-v6-activename", text: "无在研项目" }));
+    }
+    for (const slot of slots) {
+      const row = el("div", { cls: "tri-v6-slot" });
+      const title = el("div", { cls: "tri-v6-slothead" });
+      title.appendChild(el("span", { cls: "tri-v6-activename", text: slot.name }));
+      title.appendChild(el("span", {
         cls: "tri-v6-activemeta",
         text:
-          "进度 " + pct(science.percent, 0) + " · " + num(science.progress) + " / " + num(science.cost) +
-          " · 预计 " + (science.etaTurns == null ? "—" : science.etaTurns + " 回合 ≈ " + (science.etaTurns * TURN_YEARS).toFixed(1) + " 年"),
+          "科研点 " + num(slot.progress) + " / " + num(slot.cost) +
+          " · 进度 " + pct(slot.percent, 0) +
+          " · 预计 " + (slot.etaTurns == null ? "—" : slot.etaTurns + " 回合 ≈ " + (slot.etaTurns * TURN_YEARS).toFixed(1) + " 年"),
       }));
-      const cancel = el("button", { cls: "tri-v6-btn tri-v6-btn-ghost", attrs: { type: "button", "data-v6-action": "cancel" } });
+      const cancel = el("button", { cls: "tri-v6-btn tri-v6-btn-ghost", attrs: { type: "button", "data-v6-action": "cancel", "data-tech-id": slot.techId, title: "中止《" + slot.name + "》" } });
       cancel.appendChild(icon("close", 12));
       cancel.appendChild(el("span", { text: "中止" }));
-      active.appendChild(cancel);
+      title.appendChild(cancel);
+      row.appendChild(title);
+      const track = el("span", { cls: "tri-v6-track" });
+      const fill = el("span", { cls: "tri-v6-trackfill" });
+      fill.style.width = Math.max(0, Math.min(100, slot.percent * 100)) + "%";
+      track.appendChild(fill);
+      row.appendChild(track);
+      active.appendChild(row);
     }
     left.appendChild(active);
-    const track = el("span", { cls: "tri-v6-track" });
-    const fill = el("span", { cls: "tri-v6-trackfill" });
-    fill.style.width = Math.max(0, Math.min(100, science.percent * 100)) + "%";
-    track.appendChild(fill);
-    left.appendChild(track);
+    if (slots.length > 0 && slots.length < 2) {
+      left.appendChild(el("span", { cls: "tri-v6-headmeta", text: "研究槽 " + slots.length + " / 2：可在树中选择第二项，两槽平分科研预算。" }));
+    }
     const speed = tech.activeSpeed;
     const speedText = speed
       ? "研究速度 ×" + speed.total.toFixed(2) + "（学派 ×" + speed.schoolFactor.toFixed(2) + " · 纲领 ×" + speed.developmentFactor.toFixed(2) + " · 倾斜 ×" + speed.fundingFactor.toFixed(2) + " · 科学院 ×" + speed.academyFactor.toFixed(2) + "）"
       : "已研究 " + tech.researchedTotal + " / " + tech.totalTechs + " 项科技";
-    left.appendChild(el("span", { cls: "tri-v6-headmeta", text: "科研速率 " + signed(science.rate, 1) + " / 回合 · " + speedText }));
+    left.appendChild(el("span", {
+      cls: "tri-v6-headmeta",
+      text:
+        "科研点库存 " + (scienceStock ? num(scienceStock.amount) + " / " + num(scienceStock.capacity) : "—") +
+        " · 科研速率 " + signed(science.rate, 1) + " / 回合 · " + speedText,
+    }));
     head.appendChild(left);
 
     const right = el("div", { cls: "tri-v6-headstats" });
@@ -591,8 +610,14 @@ export function buildResearchModal(shell: GameShell, _close: () => void): ModalI
     if (selected.researched) {
       foot.appendChild(el("span", { cls: "tri-v6-done", text: "✓ 已研究" }));
     } else if (selected.isActive) {
-      foot.appendChild(el("span", { cls: "tri-v6-active", text: "研究中 · " + pct(view.civ.science.percent, 0) }));
-      foot.appendChild(el("button", { cls: "tri-v6-btn tri-v6-btn-ghost", attrs: { type: "button", "data-v6-action": "cancel" }, text: "中止研究" }));
+      const slotInfo = (view.tech.activeResearches ?? []).find((slot) => slot.techId === selected.id);
+      foot.appendChild(el("span", {
+        cls: "tri-v6-active",
+        text: slotInfo
+          ? "研究中 · 科研点 " + num(slotInfo.progress) + " / " + num(slotInfo.cost) + "（" + pct(slotInfo.percent, 0) + "）"
+          : "研究中 · " + pct(view.civ.science.percent, 0),
+      }));
+      foot.appendChild(el("button", { cls: "tri-v6-btn tri-v6-btn-ghost", attrs: { type: "button", "data-v6-action": "cancel", "data-tech-id": selected.id }, text: "中止研究" }));
     } else {
       const researchBtn = el("button", {
         cls: "tri-v6-btn tri-v6-btn-primary",

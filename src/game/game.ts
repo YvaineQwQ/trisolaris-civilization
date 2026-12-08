@@ -8,6 +8,7 @@
 import {
   BASE_YEARS_PER_SECOND, DIFFICULTIES, ERA_MAX, MAX_LOG_ENTRIES, TIME_SPEEDS, TURN_YEARS,
 } from "../core/constants";
+import { speedStressFor } from "../core/balance";
 import { GameLog } from "../core/logger";
 import type {
   CycleRecord, DepartmentId, GameState, LogEntry, ObservationKind, ResearchCategory, ResourceId, StarId,
@@ -44,6 +45,7 @@ import {
 import { BUILDING_DEFS, getBuildingDef } from "../buildings/definitions";
 import {
   activeResearchInfo, advanceResearch, aggregateTechEffects, applyResearchBoost, canResearch,
+  cancelResearch as cancelTechResearch,
   fundingModifiers, getTechMultipliers, isLegacyTechState, normalizeTechState, researchBoostQuote,
   setDevelopmentCategories, setResearchFunding, setSchoolFocus, startResearch, techDisplayName,
 } from "../technology/system";
@@ -112,6 +114,8 @@ export class Game implements GameApi, GameActions {
   private lastAutosaveTurn = 0;
   private lastAutosaveReal = 0;
   private lastPoliticsSlot = 0;
+  /** 上一条政治事件 id：抽签时排除，避免同一时代连续重复。 */
+  private lastPoliticsEventId: string | null = null;
   private startedAt = Date.now();
   private readonly host: GameHost;
   private saveBusy = false;
@@ -271,6 +275,8 @@ export class Game implements GameApi, GameActions {
     if (s.gameOver) return;
     const year = s.meta.calendarStartYear + s.yearsElapsed;
     const turn = s.civ.turn + 1;
+    /* v1.9.2：高时间流速（4x 起）开始产生稳定度与效率惩罚，倍率集中在 core/balance。 */
+    const stress = speedStressFor(this.speedValue);
 
     /* Phase 3：文明结算周期只记录不重置；旧存档缺失时按 seed 惰性补建。 */
     s.cycle = ensureCycleState(s.cycle, s.meta.seed);
@@ -340,10 +346,10 @@ export class Game implements GameApi, GameActions {
     /* Phase 3.5：纪元倍率同时作用于科研与建造（恒纪元加速、乱纪元拖慢）。 */
     const eraFx = eraMultipliers(s.environment.surfaceTempC);
     const polFx = politicsBuffEffects(s.politics);
-    const academyResearchSpeed = (1 + (buildingEffects.researchSpeed ?? 0)) * eraFx.research * polFx.research;
+    const academyResearchSpeed = (1 + (buildingEffects.researchSpeed ?? 0)) * eraFx.research * polFx.research * stress.researchMultiplier;
     let researchSpent = 0;
     let researchCompleted: string | null = null;
-    if (s.tech.activeTech) {
+    if (s.tech.activeTech || s.tech.activeTech2) {
       const budget = s.civ.resources.science.amount;
       if (budget > 0) {
         const result = advanceResearch(s.tech, budget, academyResearchSpeed);
@@ -353,7 +359,7 @@ export class Game implements GameApi, GameActions {
     }
 
     // 2) Construction progress (industry accelerated).
-    const buildSpeed = constructionSpeed(s.civ, techMult.industry) * eraFx.construction * polFx.construction;
+    const buildSpeed = constructionSpeed(s.civ, techMult.industry) * eraFx.construction * polFx.construction * stress.constructionMultiplier;
     const construction = advanceConstruction(s.buildings, s.civ, 1, buildSpeed);
     const completedDefs = construction.completedIds;
 
@@ -431,10 +437,10 @@ export class Game implements GameApi, GameActions {
       techEffects,
       techMultipliers: techMult,
       crisis: {
-        foodMultiplier: hazardResult.crisis.foodMultiplier * penalties.foodMultiplier * eraFx.food,
+        foodMultiplier: hazardResult.crisis.foodMultiplier * penalties.foodMultiplier * eraFx.food * stress.foodMultiplier,
         energyDemandMultiplier:
           hazardResult.crisis.energyDemandMultiplier * penalties.energyDemandMultiplier * eraFx.energyDemand,
-        stabilityPenalty: hazardResult.crisis.stabilityPenalty + penalties.stabilityPenalty + eraFx.stability - polFx.stability
+        stabilityPenalty: hazardResult.crisis.stabilityPenalty + penalties.stabilityPenalty + eraFx.stability + stress.stabilityPenalty - polFx.stability
           - (politicsEffects?.stabilityDelta ?? 0)
           - (techEffects.stabilityBonus ?? 0),
         disasterDamage: 0,
@@ -530,8 +536,11 @@ export class Game implements GameApi, GameActions {
       if (slot > this.lastPoliticsSlot
         && s.events.pending.length === 0 && !s.events.pendingOutcome && !s.events.outcomeReport) {
         this.lastPoliticsSlot = slot;
-        const def = pickPoliticsEvent(s.meta.seed, slot);
-        s.events.pending = [{ defId: def.id, triggerTurn: turn, triggerYear: year, context: "联合政府议程" }];
+        const def = pickPoliticsEvent(s.meta.seed, slot, s.civ.era, this.lastPoliticsEventId);
+        this.lastPoliticsEventId = def.id;
+        /* 事件文案随时代措辞：原始时代不会有「联合政府」。 */
+        const contextLabel = s.civ.era <= 2 ? "部落议事" : s.civ.era <= 4 ? "联合政府议程" : "政务会议";
+        s.events.pending = [{ defId: def.id, triggerTurn: turn, triggerYear: year, context: contextLabel }];
         this.addLog("event", "info", "政治议程：《" + def.title + "》");
       }
     }
@@ -719,9 +728,15 @@ export class Game implements GameApi, GameActions {
   setSpeedIndex(index: number): void {
     if (this.state.gameOver) return;
     const clamped = Math.max(0, Math.min(TIME_SPEEDS.length - 1, Math.round(index)));
+    const before = speedStressFor(TIME_SPEEDS[this.speedIndex] ?? 0);
     this.speedIndex = clamped;
     if (TIME_SPEEDS[clamped] === 0) this.paused = true;
     else this.paused = false;
+    /* 跨档进入超频时提示一次，避免每回合刷屏。 */
+    const after = speedStressFor(TIME_SPEEDS[clamped] ?? 0);
+    if (after.label && after.label !== before.label) {
+      this.addLog("system", "warning", after.label + "。高流速只加快观感，不会跳过结算惩罚。");
+    }
   }
 
   advanceTurn(): void {
@@ -842,7 +857,7 @@ export class Game implements GameApi, GameActions {
       this.addLog("tech", "warning", "研究启动失败：" + (result.reason ?? "未知原因"));
       return;
     }
-    const name = s.tech.activeTech ? activeResearchInfo(s.tech)?.name ?? techId : techId;
+    const name = techDisplayName(techId);
     if (result.notice) this.addLog("tech", "warning", result.notice);
     this.addLog("tech", "info", `科研方向已确定：${name}。`);
   }
@@ -1019,11 +1034,10 @@ export class Game implements GameApi, GameActions {
     }
   }
 
-  cancelResearch(): void {
-    if (this.state.tech.activeTech) {
-      this.state.tech.activeTech = null;
-      this.state.tech.progress = 0;
-      this.addLog("tech", "info", "已中止当前研究，未消耗的科研点保留在库存中。");
+  cancelResearch(techId?: string): void {
+    /* v1.9.2：两槽研究，缺省中止第一槽；指定 techId 可单独中止某一项。 */
+    if (cancelTechResearch(this.state.tech, techId)) {
+      this.addLog("tech", "info", "已中止研究，未消耗的科研点保留在库存中。");
     }
   }
 

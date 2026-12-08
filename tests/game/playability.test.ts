@@ -67,6 +67,8 @@ describe("long-run playability (civilization must not instantly collapse)", () =
 
   it("builds an observatory and completes observation tasks in the primitive era", () => {
     const game = makeGame("PLAY-OBS-1", "easy");
+    /* v1.9.2：建筑成本提高，直接补足矿物以聚焦「建造 → 观测」流程本身。 */
+    game.state.civ.resources.minerals.amount = 2000;
     game.startBuilding("observatory");
     game.setSpeedIndex(7);
     let guard = 0;

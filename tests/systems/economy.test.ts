@@ -177,8 +177,15 @@ describe("单回合结算 resolveTurn（E1 原始经济）", () => {
     expect(civ.flows.food.produced).toBeGreaterThan(civ.flows.food.consumed);
     expect(civ.flows.food.produced).toBeGreaterThan(200);
     expect(civ.flows.water.produced).toBeGreaterThan(civ.flows.water.consumed);
-    expect(civ.flows.water.produced).toBeCloseTo(180, 6); // 人口自给 + 水井
-    expect(civ.flows.minerals.produced).toBeCloseTo(40, 6); // 采石场
+    // 水井产出按 BUILD_PRODUCTION_SCALE 下调后 + 人口自给的 60
+    expect(civ.flows.water.produced).toBeCloseTo(
+      60 + (getBuildingDef("well1")!.effects.production!.water ?? 0),
+      6,
+    );
+    expect(civ.flows.minerals.produced).toBeCloseTo(
+      getBuildingDef("quarry1")!.effects.production!.minerals ?? 0,
+      6,
+    );
 
     expect(civ.stability).toBeGreaterThan(65);
     expect(civ.housing).toBe(420); // BASE_HOUSING 200 + 聚落营地 220
@@ -277,35 +284,46 @@ describe("时代资源门槛（TurnContext.era）", () => {
     const buildings = { camp: 1, farm1: 2, well1: 1, quarry1: 1, mine: 1 };
     const world = createWorld({ era: 2, buildings });
     runTurn(world, makeEnvironment());
-    expect(world.civ.flows.metals.produced).toBeCloseTo(60, 6); // 矿场 60 金属
-    // 采石场（E1）在 E2 按 0.8 折减 → 32，矿场（E2）220，合计 252
-    expect(world.civ.flows.minerals.produced).toBeCloseTo(40 * 0.8 + 220, 6);
+    // 金属只由矿场产出（数值随 BUILD_PRODUCTION_SCALE 下调）
+    expect(world.civ.flows.metals.produced).toBeCloseTo(
+      getBuildingDef("mine")!.effects.production!.metals ?? 0,
+      6,
+    );
+    // 采石场（E1）在 E2 按 0.8 折减 + 矿场（E2）全量
+    expect(world.civ.flows.minerals.produced).toBeCloseTo(
+      (getBuildingDef("quarry1")!.effects.production!.minerals ?? 0) * 0.8
+        + (getBuildingDef("mine")!.effects.production!.minerals ?? 0),
+      6,
+    );
     expect(world.civ.flows.energy.produced).toBe(0);
     expect(world.civ.flows.energy.consumed).toBe(0);
   });
 
   it("ctx.era=3：能源生效（燃煤电站产出 + 人口需求）", () => {
     const world = createWorld({ era: 3, buildings: { camp: 1, coalPlant: 1 } });
+    const coalEnergy = getBuildingDef("coalPlant")!.effects.production!.energy ?? 0;
     runTurn(world, makeEnvironment());
     expect(world.civ.flows.energy.produced).toBeCloseTo(
-      500 * SUBSISTENCE_ENERGY_PER_CAPITA + 560 * 1.05,
+      500 * SUBSISTENCE_ENERGY_PER_CAPITA + coalEnergy * 1.05,
       6,
     );
-    expect(world.civ.flows.energy.produced).toBeGreaterThan(500);
+    expect(world.civ.flows.energy.produced).toBeGreaterThan(400);
     expect(world.civ.flows.energy.consumed).toBeCloseTo(500 * ENERGY_PER_CAPITA_TURN, 6);
     expect(world.civ.flows.energy.consumed).toBeGreaterThan(0);
   });
 
   it("不传 era 时保持旧行为：全资源解锁、建筑效果不折减", () => {
     const buildings = { camp: 1, coalPlant: 1, mine: 1 };
+    const coalEnergy = getBuildingDef("coalPlant")!.effects.production!.energy ?? 0;
+    const mineMetals = getBuildingDef("mine")!.effects.production!.metals ?? 0;
     const legacy = createWorld({ era: 1, buildings });
     runTurn(legacy, makeEnvironment(), { era: null });
     expect(legacy.civ.flows.energy.consumed).toBeCloseTo(500 * ENERGY_PER_CAPITA_TURN, 6);
     expect(legacy.civ.flows.energy.produced).toBeCloseTo(
-      500 * SUBSISTENCE_ENERGY_PER_CAPITA + 560,
+      500 * SUBSISTENCE_ENERGY_PER_CAPITA + coalEnergy,
       6,
     ); // 无时代效率修正
-    expect(legacy.civ.flows.metals.produced).toBeCloseTo(60, 6);
+    expect(legacy.civ.flows.metals.produced).toBeCloseTo(mineMetals, 6);
 
     // era=3 同配置会叠加 1.05 建筑效率修正，且 E1/E2 建筑按 0.8/0.6 折减
     const era3 = createWorld({ era: 3, buildings });

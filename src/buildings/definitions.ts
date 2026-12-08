@@ -34,6 +34,12 @@
  *  - outdatedMultiplier：旧时代折减基准（高 1 个时代 → 0.8，高 2 个及以上 → 该值，默认 0.6）。
  */
 import type { BuildingCategory, BuildingDef, ResourceId } from "../core/types";
+import {
+  BUILD_COST_SCALE,
+  BUILD_PRODUCTION_SCALE,
+  BUILD_TIME_SCALE,
+  BUILD_UPGRADE_TIME_SCALE,
+} from "../core/balance";
 
 export interface BuildingDefEx extends BuildingDef {
   /** true 表示全文明唯一（等价 maxCount=1，供 UI 标记）。 */
@@ -1104,7 +1110,48 @@ export const BUILDING_DEFS: BuildingDefEx[] = [
   },
 ];
 
-/** 索引：id -> 定义。 */
+/* ------------------------------------------------------------------ *
+ *  v1.9.2 平衡：统一套用成本 / 工期 / 产出倍率
+ *  - 成本与升级成本同倍率放大，保持「升级约为新建 45%~80%」的口径；
+ *  - 工期按倍率向上取整，升级工期单独倍率；
+ *  - 只压低建筑产出（production），住房 / 仓储 / 科研 / 稳定度不变，
+ *    避免早期人口直接崩盘。
+ * ------------------------------------------------------------------ */
+function scaleBuildingCost(cost: Partial<Record<ResourceId, number>>): Partial<Record<ResourceId, number>> {
+  const out: Partial<Record<ResourceId, number>> = {};
+  for (const id of Object.keys(cost) as ResourceId[]) {
+    const value = cost[id] ?? 0;
+    if (value <= 0) continue;
+    out[id] = Math.max(5, Math.round((value * BUILD_COST_SCALE) / 5) * 5);
+  }
+  return out;
+}
+
+function scaleProduction(production: Partial<Record<ResourceId, number>>): Partial<Record<ResourceId, number>> {
+  const out: Partial<Record<ResourceId, number>> = {};
+  for (const id of Object.keys(production) as ResourceId[]) {
+    const value = production[id] ?? 0;
+    if (value === 0) continue;
+    // 食物是生存线，不压低（见 core/balance.ts 的说明）；其余资源保留最小 1 点产出。
+    if (id === "food") {
+      out[id] = value;
+      continue;
+    }
+    out[id] = value > 0 ? Math.max(1, Math.round(value * BUILD_PRODUCTION_SCALE)) : Math.round(value * BUILD_PRODUCTION_SCALE);
+  }
+  return out;
+}
+
+for (const def of BUILDING_DEFS) {
+  def.cost = scaleBuildingCost(def.cost);
+  if (def.upgradeCost) def.upgradeCost = scaleBuildingCost(def.upgradeCost);
+  def.buildTurns = Math.max(1, Math.ceil(def.buildTurns * BUILD_TIME_SCALE));
+  if (def.upgradeTurns != null) {
+    def.upgradeTurns = Math.max(1, Math.ceil(def.upgradeTurns * BUILD_UPGRADE_TIME_SCALE));
+  }
+  if (def.effects.production) def.effects.production = scaleProduction(def.effects.production);
+}
+
 export const BUILDING_DEF_MAP: Record<string, BuildingDefEx> = Object.fromEntries(
   BUILDING_DEFS.map((d) => [d.id, d]),
 );

@@ -337,6 +337,7 @@ describe("建造前置检查 checkBuild", () => {
 describe("施工流程 startConstruction / advanceConstruction", () => {
   it("开工扣除成本并入队，工期结束后写入数量", () => {
     const world = createWorld();
+    fillResources(world.civ);
     const def = getBuildingDef("farm1")!;
     const before = resourceAmounts(world.civ);
 
@@ -346,8 +347,8 @@ describe("施工流程 startConstruction / advanceConstruction", () => {
     expect(world.buildings.queue[0]).toMatchObject({
       id: 1,
       buildingId: "farm1",
-      turnsLeft: 2,
-      totalTurns: 2,
+      turnsLeft: def.buildTurns,
+      totalTurns: def.buildTurns,
       startedYear: 0,
     });
     const after = resourceAmounts(world.civ);
@@ -355,11 +356,13 @@ describe("施工流程 startConstruction / advanceConstruction", () => {
     expect(after.food).toBeCloseTo(before.food - (def.cost.food ?? 0), 9);
     expect(after.water).toBe(before.water);
 
-    // farm1 工期 2 回合
-    let advance = advanceConstruction(world.buildings, world.civ, 1, 1, BUILDING_DEFS);
-    expect(advance.completedIds).toEqual([]);
-    expect(getBuildingCount(world.buildings, "farm1")).toBe(2);
-    advance = advanceConstruction(world.buildings, world.civ, 1, 1, BUILDING_DEFS);
+    // v1.9.2：工期按 BUILD_TIME_SCALE 放大（原始农田 2 → 4 回合）
+    for (let i = 1; i < def.buildTurns; i += 1) {
+      const step = advanceConstruction(world.buildings, world.civ, 1, 1, BUILDING_DEFS);
+      expect(step.completedIds).toEqual([]);
+      expect(getBuildingCount(world.buildings, "farm1")).toBe(2);
+    }
+    const advance = advanceConstruction(world.buildings, world.civ, 1, 1, BUILDING_DEFS);
     expect(advance.completedIds).toEqual(["farm1"]);
     expect(getBuildingCount(world.buildings, "farm1")).toBe(3);
     expect(world.buildings.queue).toHaveLength(0);
@@ -367,12 +370,18 @@ describe("施工流程 startConstruction / advanceConstruction", () => {
 
   it("工业倍率会加快工期", () => {
     const world = createWorld();
+    fillResources(world.civ);
     const observatory = getBuildingDef("observatory")!;
     expect(startConstruction(world.buildings, world.civ, observatory, 0).ok).toBe(true);
-    // 工期 4 回合，工业倍率 2 → 两回合完工
-    advanceConstruction(world.buildings, world.civ, 1, 2, BUILDING_DEFS);
-    const second = advanceConstruction(world.buildings, world.civ, 1, 2, BUILDING_DEFS);
-    expect(second.completedIds).toEqual(["observatory"]);
+    // 工业倍率 2 → 所需回合数减半（向上取整）
+    const expectedCalls = Math.ceil(observatory.buildTurns / 2);
+    let completed: string[] = [];
+    for (let i = 1; i <= expectedCalls; i += 1) {
+      const step = advanceConstruction(world.buildings, world.civ, 1, 2, BUILDING_DEFS);
+      if (i < expectedCalls) expect(step.completedIds).toEqual([]);
+      completed = step.completedIds;
+    }
+    expect(completed).toEqual(["observatory"]);
     expect(getBuildingCount(world.buildings, "observatory")).toBe(1);
   });
 
@@ -393,7 +402,7 @@ describe("施工流程 startConstruction / advanceConstruction", () => {
 
 describe("升级流程 startUpgrade", () => {
   it("扣除目标建筑 upgradeCost 入队，完工后旧建筑 -1 / 新建筑 +1", () => {
-    const world = createWorld({ era: 2, resources: { minerals: 1000, food: 1000 } });
+    const world = createWorld({ era: 2, resources: { minerals: 2000, food: 2000 } });
     const source = getBuildingDef("camp")!;
     const target = getBuildingDef("townHouse")!;
     const before = resourceAmounts(world.civ);
@@ -410,14 +419,16 @@ describe("升级流程 startUpgrade", () => {
     expect(job).toMatchObject({
       buildingId: "townHouse",
       upgradeFrom: "camp",
-      turnsLeft: 3,
-      totalTurns: 3,
+      turnsLeft: target.upgradeTurns,
+      totalTurns: target.upgradeTurns,
     });
     expect(job.upgradePaid).toEqual(target.upgradeCost);
 
-    // 工期 3 回合
-    expect(advanceConstruction(world.buildings, world.civ, 1, 1, BUILDING_DEFS).completedIds).toEqual([]);
-    expect(advanceConstruction(world.buildings, world.civ, 1, 1, BUILDING_DEFS).completedIds).toEqual([]);
+    // 升级工期 = target.upgradeTurns（v1.9.2 已按倍率放大）
+    const upgradeTurns = target.upgradeTurns!;
+    for (let i = 1; i < upgradeTurns; i += 1) {
+      expect(advanceConstruction(world.buildings, world.civ, 1, 1, BUILDING_DEFS).completedIds).toEqual([]);
+    }
     const done = advanceConstruction(world.buildings, world.civ, 1, 1, BUILDING_DEFS);
     expect(done.completedIds).toEqual(["townHouse"]);
     expect(getBuildingCount(world.buildings, "camp")).toBe(0);
@@ -469,8 +480,9 @@ describe("取消施工（game 层集成：返还 50%）", () => {
     const state = createGameState({ seed: "ERA-CANCEL-TEST", difficulty: "normal", mode: "normal" });
     const game = new Game(state, { onReturnToMenu: () => {}, autosaveIntervalSeconds: 0 });
     const civ = state.civ;
+    fillResources(civ);
 
-    // 建造：farm1 成本 minerals 80 / food 40
+    // 建造：farm1 成本 minerals 140 / food 70（v1.9.2 已按 BUILD_COST_SCALE 放大）
     const farm = getBuildingDef("farm1")!;
     const beforeBuild = resourceAmounts(civ);
     game.startBuilding("farm1");
@@ -511,13 +523,16 @@ describe("取消施工（game 层集成：返还 50%）", () => {
 });
 
 describe("建筑效果聚合与时代折减 aggregateBuildingEffects", () => {
-  it("开局聚落：住房 220 / 食物 220 / 水 120 / 矿物 40 / 稳定 +1，无能源与金属产出", () => {
+  it("开局聚落：住房 220 / 食物 / 水 / 矿物按定义求和，无能源与金属产出", () => {
     const state = createInitialBuildingState();
     const effects = aggregateBuildingEffects(state, BUILDING_DEFS, 1);
+    const farmFood = getBuildingDef("farm1")!.effects.production!.food ?? 0;
+    const wellWater = getBuildingDef("well1")!.effects.production!.water ?? 0;
+    const quarryMinerals = getBuildingDef("quarry1")!.effects.production!.minerals ?? 0;
     expect(effects.housing).toBe(220);
-    expect(effects.production!.food).toBe(220);
-    expect(effects.production!.water).toBe(120);
-    expect(effects.production!.minerals).toBe(40);
+    expect(effects.production!.food).toBe(farmFood * 2);
+    expect(effects.production!.water).toBe(wellWater);
+    expect(effects.production!.minerals).toBe(quarryMinerals);
     expect(effects.production!.energy).toBe(0);
     expect(effects.production!.metals).toBe(0);
     expect(effects.research).toBe(0);
@@ -531,17 +546,19 @@ describe("建筑效果聚合与时代折减 aggregateBuildingEffects", () => {
     const current = aggregateBuildingEffects(state, BUILDING_DEFS, 1);
     expect(legacy).toEqual(current);
 
+    const base = aggregateBuildingEffects(state, BUILDING_DEFS, 1);
+    const baseHousing = base.housing ?? 0;
     const e2 = aggregateBuildingEffects(state, BUILDING_DEFS, 2);
-    expect(e2.housing).toBeCloseTo(220 * 0.8, 9);
-    expect(e2.production!.food).toBeCloseTo(220 * 0.8, 9);
-    expect(e2.production!.water).toBeCloseTo(120 * 0.8, 9);
-    expect(e2.stability).toBeCloseTo(1 * 0.8, 9);
+    expect(e2.housing).toBeCloseTo(baseHousing * 0.8, 9);
+    expect(e2.production!.food).toBeCloseTo(base.production!.food! * 0.8, 9);
+    expect(e2.production!.water).toBeCloseTo(base.production!.water! * 0.8, 9);
+    expect(e2.stability).toBeCloseTo(base.stability! * 0.8, 9);
 
     for (const era of [3, 4, 5]) {
       const outdated = aggregateBuildingEffects(state, BUILDING_DEFS, era);
-      expect(outdated.housing, `era ${era} 住房折减`).toBeCloseTo(220 * 0.6, 9);
-      expect(outdated.production!.food, `era ${era} 食物折减`).toBeCloseTo(220 * 0.6, 9);
-      expect(outdated.production!.minerals, `era ${era} 矿物折减`).toBeCloseTo(40 * 0.6, 9);
+      expect(outdated.housing, `era ${era} 住房折减`).toBeCloseTo(baseHousing * 0.6, 9);
+      expect(outdated.production!.food, `era ${era} 食物折减`).toBeCloseTo(base.production!.food! * 0.6, 9);
+      expect(outdated.production!.minerals, `era ${era} 矿物折减`).toBeCloseTo(base.production!.minerals! * 0.6, 9);
     }
     // 折减只作用于产出类效果；维护与工人不折减
     expect(totalMaintenance(state, BUILDING_DEFS)).toEqual({ minerals: 2, water: 16, food: 8 });

@@ -366,6 +366,18 @@ export interface TechBranchView {
   techs: TechView[];
 }
 
+/** v1.9.2：一个研究槽的进度视图（科研点口径）。 */
+export interface ActiveResearchView {
+  techId: string;
+  name: string;
+  /** 已投入科研点。 */
+  progress: number;
+  /** 该项科技总科研点需求。 */
+  cost: number;
+  percent: number;
+  etaTurns: number | null;
+}
+
 export interface TechTreeView {
   branches: TechBranchView[];
   schools: TechSchoolView[];
@@ -375,6 +387,8 @@ export interface TechTreeView {
   totalTechs: number;
   /** Active research count/slots (v1.3 keeps one active project but exposes queue depth). */
   activeTechId: string | null;
+  /** v1.9.2：同时最多 2 个研究槽，逐项给出科研点进度与预计回合。 */
+  activeResearches: ActiveResearchView[];
   /* ---- v1.6 科研政策 ---- */
   development: DevelopmentView;
   funding: ResearchFundingView;
@@ -884,7 +898,8 @@ export interface GameActions {
   upgradeBuilding(buildingId: string): void;
   cancelConstruction(jobId: number): void;
   startResearch(techId: string): void;
-  cancelResearch(): void;
+  /** v1.9.2：缺省中止第一槽；传入 techId 可单独中止某一项。 */
+  cancelResearch(techId?: string): void;
   /** v1.3：选择研究重心（学说流派）。 */
   chooseSchoolFocus(school: TechSchool | null): void;
   /** v1.3：在互斥教义组中选择一项科技。 */

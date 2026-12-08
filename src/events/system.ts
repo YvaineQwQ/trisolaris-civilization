@@ -41,7 +41,7 @@ import type {
   ResourceId,
   TechState,
 } from "../core/types";
-import { EVENT_DEFS, TAG_LABELS, getEventDef } from "./definitions";
+import { EVENT_DEFS, EVENT_EFFECT_CAPS, TAG_LABELS, getEventDef } from "./definitions";
 import type { PoliticsBuff, PoliticsBuffSeed } from "../core/types";
 import { rollEventEffects } from "./outcome-ranges";
 
@@ -166,21 +166,8 @@ export const FIRST_EVENT_TURN_MIN = yearsToTurns(6);
 export const EVENT_OUTCOME_DELAY_SECONDS = 30;
 /** tag 权重修正每回合衰减系数。 */
 export const MODIFIER_DECAY = 0.65;
-/** 单次事件效果的硬上限（与文档一致）。 */
-export const EVENT_EFFECT_CAPS = {
-  /** 人口变化占当前人口比例上限。 */
-  populationPct: 0.08,
-  /** 稳定度绝对变化上限。 */
-  stability: 12,
-  /** 政治资本绝对变化上限。 */
-  capital: 15,
-  /** 单种资源变化占其基础库存容量的比例上限。 */
-  resourcePct: 0.08,
-  /** 部门关系单次变化上限。 */
-  relation: 25,
-  /** 灾害压力单次变化上限。 */
-  hazardStress: 20,
-} as const;
+/** 单次事件效果的硬上限（与文档一致；定义层同步使用，见 definitions.ts）。 */
+export { EVENT_EFFECT_CAPS } from "./definitions";
 /** 历史条目上限。 */
 export const HISTORY_LIMIT = 80;
 /** lastEventIds 记忆长度。 */

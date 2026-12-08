@@ -170,7 +170,8 @@ describe("progression (auto-player scenario, era system)", () => {
 
   it("produces observation trails and era-aware building views", () => {
     const game = makeGame("PROGRESS-ERA-2", "easy");
-    autoPlay(game, 40);
+    /* v1.9.2：工期与成本放大后，同一年数内观测产出变少，给自动玩家更多时间。 */
+    autoPlay(game, 70);
     const s = game.state;
     const view = game.view();
     const scene = game.scene();
@@ -183,7 +184,7 @@ describe("progression (auto-player scenario, era system)", () => {
     if (s.civ.era < 2) { expect(metals.locked).toBe(true); }
     if (s.civ.era < 3) { expect(energy.locked).toBe(true); expect(energy.amount).toBe(0); }
     expect(scene.stars.length).toBe(3);
-  }, 180000);
+  }, 240000);
 
   it("view and scene assembly stay cheap enough for 60fps", () => {
     const game = makeGame("PROGRESS-PERF", "normal");

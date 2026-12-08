@@ -3,7 +3,8 @@
  *
  * 结构约定（与 docs/TECH_TREE_V6.md、src/core/types.ts 对齐）：
  *  - 分支：astronomy / energy / industry / biology / space / computing / society / social / military。
- *  - tier 即「可研究的时代」（1..6），成本按 tier 收敛：E1 40 · E2 120 · E3 320 · E4 720 · E5 1600 · E6 3200。
+ *  - tier 即「可研究的时代」（1..6），基础成本按 tier 收敛：E1 40 · E2 120 · E3 320 · E4 720 · E5 1600 · E6 3200；
+ *    v1.9.2 起所有科技统一乘 TECH_COST_SCALE（默认 1.5），实际成本为 60 / 180 / 480 / 1080 / 2400 / 4800。
  *  - 每支 >= 20 项，且每个时代每支 >= 2 项；子类科技至少要求一项同支、低 tier 的前置科技。
  *  - 全部旧 v1.3 的 72 个科技 id 保留（仅重排 tier / 前置 / 成本），保证旧存档与事件引用继续有效。
  *  - 时代语义：E3 蒸汽禁止电力/内燃机/无线电/计算机/卫星/空间站/核能；E4 电气允许电力/无线电/早期计算机/核裂变，
@@ -17,6 +18,7 @@
  * 聚合与上限由 technology/system.ts 负责。
  */
 import type { ResearchCategory, TechBranch, TechDef, TechSchool } from "../core/types";
+import { TECH_COST_SCALE } from "../core/balance";
 
 export interface TechBranchMeta {
   id: TechBranch;
@@ -2965,6 +2967,12 @@ export const TECH_DEFS: TechDef[] = [
     effects: { stabilityBonus: 0.6, eventRiskMultiplier: 0.97 },
   },
 ];
+
+/* v1.9.2 平衡：统一放大科技研发成本（科研点）。定义表里的成本按时代分档写死，
+   这里集中乘一次，保证「科研更贵、研发更久」，同时保留各科技之间的相对性价比。 */
+for (const tech of TECH_DEFS) {
+  tech.cost = Math.max(1, Math.round(tech.cost * TECH_COST_SCALE));
+}
 
 export const TECH_MAP: Record<string, TechDef> = Object.fromEntries(TECH_DEFS.map((tech) => [tech.id, tech]));
 

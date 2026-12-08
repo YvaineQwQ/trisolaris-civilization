@@ -37,6 +37,7 @@ import type {
 } from "../core/types";
 import { RESOURCE_IDS } from "../civilization/resources";
 import { clamp } from "../core/math";
+import { MAX_CONCURRENT_RESEARCH } from "../core/balance";
 import {
   DOCTRINE_GROUPS,
   TECH_CATEGORIES,
@@ -142,6 +143,8 @@ export function createTechState(): TechState {
     researched: [],
     activeTech: null,
     progress: 0,
+    activeTech2: null,
+    progress2: 0,
     totalScience: 0,
     schoolFocus: null,
     doctrineChoices: {},
@@ -171,6 +174,48 @@ export function techDisplayName(techId: string): string {
 /** 当前正在研究的科技定义；没有则 null。 */
 export function activeTechDef(techState: TechState): TechDef | null {
   return techState.activeTech ? (getTechDef(techState.activeTech) ?? null) : null;
+}
+
+/* ------------------------------------------------------------------ *
+ *  v1.9.2 双研究槽                                                     *
+ *  第一槽沿用旧的 activeTech / progress 字段（兼容旧存档与旧调用），     *
+ *  第二槽为 activeTech2 / progress2；两槽各占 50% 科研预算。            *
+ * ------------------------------------------------------------------ */
+
+export interface ResearchSlot {
+  techId: string;
+  progress: number;
+  def: TechDef;
+}
+
+/** 当前正在研究的项目列表（按槽位顺序，至多 2 项）。 */
+export function researchSlots(techState: TechState): ResearchSlot[] {
+  const out: ResearchSlot[] = [];
+  const push = (techId: string | null | undefined, rawProgress: number | undefined): void => {
+    if (!techId) return;
+    if (out.some((slot) => slot.techId === techId)) return;
+    const def = getTechDef(techId);
+    if (!def) return;
+    out.push({ techId, progress: clamp(Number.isFinite(rawProgress as number) ? (rawProgress as number) : 0, 0, def.cost), def });
+  };
+  push(techState.activeTech, techState.progress);
+  push(techState.activeTech2, techState.progress2);
+  return out.slice(0, MAX_CONCURRENT_RESEARCH);
+}
+
+/** 把槽位列表写回 TechState（第一槽永远优先填满）。 */
+function writeResearchSlots(techState: TechState, slots: ResearchSlot[]): void {
+  const first = slots[0] ?? null;
+  const second = slots[1] ?? null;
+  techState.activeTech = first ? first.techId : null;
+  techState.progress = first ? first.progress : 0;
+  techState.activeTech2 = second ? second.techId : null;
+  techState.progress2 = second ? second.progress : 0;
+}
+
+/** 某项科技是否正在研究槽中。 */
+export function isResearchActive(techState: TechState, techId: string): boolean {
+  return techState.activeTech === techId || techState.activeTech2 === techId;
 }
 
 /** 把任意输入夹到合法时代 1..6（非法/缺省 = 6，保持旧调用"全解锁"语义）。 */
@@ -447,7 +492,7 @@ export function canResearch(techId: string, techState: TechState, era: number = 
   const def = getTechDef(techId);
   if (!def) return { ok: false, reason: "未知科技：" + techId };
   if (isResearched(techState, techId)) return { ok: false, reason: "该科技已研究完成" };
-  if (techState.activeTech === techId) return { ok: false, reason: "该科技正在研究中" };
+  if (isResearchActive(techState, techId)) return { ok: false, reason: "该科技正在研究中" };
   const eraLimit = clampTechEra(era);
   if (def.tier > eraLimit) return { ok: false, reason: `需要第 ${def.tier} 时代` };
   const lock = doctrineLockReason(techState, techId);
@@ -458,37 +503,47 @@ export function canResearch(techId: string, techState: TechState, era: number = 
 }
 
 /**
- * 选定研究方向。切换方向会清空当前研究进度（已投入的科研点不返还）。
- * 互斥教义冲突由 canResearch 拦截，因此不会出现"研究到一半才被锁"的状态。
+ * 占用一个空闲研究槽（v1.9.2：最多同时 2 项）。
+ * 槽位已满时返回失败；不会为了新项目牺牲已有项目的进度。
  */
 export function startResearch(techState: TechState, techId: string, era: number = 5): ResearchStartResult {
   const check = canResearch(techId, techState, era);
   if (!check.ok) return check;
-  let notice: string | undefined;
-  if (techState.activeTech && techState.progress > 0) {
-    notice = "已切换研究目标，原方向的研究进度已损失";
+  const slots = researchSlots(techState);
+  if (slots.length >= MAX_CONCURRENT_RESEARCH) {
+    return {
+      ok: false,
+      reason: `研究槽已满：最多同时研究 ${MAX_CONCURRENT_RESEARCH} 项（可在科研界面中止其中一项）`,
+    };
   }
-  techState.activeTech = techId;
-  techState.progress = 0;
-  return { ok: true, reason: null, notice };
+  slots.push({ techId, progress: 0, def: getTechDef(techId)! });
+  writeResearchSlots(techState, slots);
+  return {
+    ok: true,
+    reason: null,
+    notice: slots.length > 1 ? `已占用第 ${slots.length} 个研究槽，两槽平分科研预算` : undefined,
+  };
 }
 
-/** 中止当前研究，进度清空、预算保留（科研点是库存资源，不返还已投入部分）。 */
-export function cancelResearch(techState: TechState): boolean {
-  if (!techState.activeTech) return false;
-  techState.activeTech = null;
-  techState.progress = 0;
+/**
+ * 中止研究（进度清空、科研点保留在库存）。
+ * techId 缺省时中止第一槽；中止第一槽后第二槽自动前移。
+ */
+export function cancelResearch(techState: TechState, techId?: string): boolean {
+  const slots = researchSlots(techState);
+  if (slots.length === 0) return false;
+  const index = techId ? slots.findIndex((slot) => slot.techId === techId) : 0;
+  if (index < 0) return false;
+  slots.splice(index, 1);
+  writeResearchSlots(techState, slots);
   return true;
 }
 
 /**
- * 当前项目进度达到成本时结算完成：写入 researched、累计 schoolPoints，
- * 若为互斥教义科技则自动写入 doctrineChoices。返回完成信息；未完成时 completedId 为 null。
+ * 结算一项科技完成：写入 researched、累计 schoolPoints，
+ * 若为互斥教义科技则自动写入 doctrineChoices。
  */
-function completeActiveResearch(techState: TechState): Omit<ResearchAdvance, "spent"> {
-  const def = activeTechDef(techState);
-  if (!def || techState.progress < def.cost - 1e-9) return { completedId: null };
-  techState.progress = def.cost;
+function finishTech(techState: TechState, def: TechDef): Omit<ResearchAdvance, "spent" | "completedId"> {
   if (!techState.researched.includes(def.id)) techState.researched.push(def.id);
   const points = schoolPointsOfTech(def);
   const school = schoolOfDef(def);
@@ -503,34 +558,65 @@ function completeActiveResearch(techState: TechState): Omit<ResearchAdvance, "sp
       doctrineChosen = def.id;
     }
   }
-  techState.activeTech = null;
-  techState.progress = 0;
-  return { completedId: def.id, doctrineChosen, schoolPointsGained: points };
+  return { doctrineChosen, schoolPointsGained: points };
 }
 
 /**
- * 用 scienceBudget 点科研投入推进当前研究。
+ * 结算第一槽（注入资源加速使用）：进度达到成本时完成并让出槽位。
+ */
+function completeActiveResearch(techState: TechState): Omit<ResearchAdvance, "spent"> {
+  const slots = researchSlots(techState);
+  if (slots.length === 0) return { completedId: null };
+  const slot = slots[0];
+  if (slot.progress < slot.def.cost - 1e-9) return { completedId: null };
+  const done = finishTech(techState, slot.def);
+  slots.splice(0, 1);
+  writeResearchSlots(techState, slots);
+  return { completedId: slot.def.id, ...done };
+}
+
+/**
+ * 用 scienceBudget 点科研投入推进当前研究（v1.9.2：两个槽各分 50% 预算）。
  *  - 学派重心 / 发展纲领 / 科研资源倾斜在此生效：实际进度 = 消耗科研点 × 研究速度；
  *  - externalSpeed 为建筑层加成（科学院建筑群的全文明研究速度）；
  *  - 只消耗完成本科技所需的点数，多余预算不扣除（由调用方保留）；
  *  - 完成时写入 researched、累计 schoolPoints，若为互斥教义科技则自动写入 doctrineChoices。
  */
 export function advanceResearch(techState: TechState, scienceBudget: number, externalSpeed = 1): ResearchAdvance {
-  const def = activeTechDef(techState);
-  if (!def) return { completedId: null, spent: 0 };
+  const slots = researchSlots(techState);
+  if (slots.length === 0) return { completedId: null, spent: 0 };
   const budget = Number.isFinite(scienceBudget) ? Math.max(0, scienceBudget) : 0;
   if (budget <= 0) return { completedId: null, spent: 0 };
 
   const buildingSpeed = Number.isFinite(externalSpeed) && externalSpeed > 0 ? externalSpeed : 1;
-  const speed = researchSpeedFor(techState, def.id) * buildingSpeed;
-  const remaining = Math.max(0, def.cost - techState.progress);
-  const spent = Math.min(budget, speed > 0 ? remaining / speed : remaining);
-  const gained = spent * speed;
-  techState.progress = clamp(techState.progress + gained, 0, def.cost);
-  techState.totalScience += spent;
+  const share = budget / slots.length;
+  let spent = 0;
+  let completedId: string | null = null;
+  let doctrineChosen: string | undefined;
+  let schoolPointsGained = 0;
+  const survivors: ResearchSlot[] = [];
 
-  const done = completeActiveResearch(techState);
-  return { completedId: done.completedId, spent, doctrineChosen: done.doctrineChosen, schoolPointsGained: done.schoolPointsGained };
+  for (const slot of slots) {
+    const speed = researchSpeedFor(techState, slot.techId) * buildingSpeed;
+    const remaining = Math.max(0, slot.def.cost - slot.progress);
+    const localSpent = Math.min(share, speed > 0 ? remaining / speed : remaining);
+    slot.progress = clamp(slot.progress + localSpent * speed, 0, slot.def.cost);
+    spent += localSpent;
+    if (slot.progress >= slot.def.cost - 1e-9) {
+      const done = finishTech(techState, slot.def);
+      schoolPointsGained += done.schoolPointsGained ?? 0;
+      if (!completedId) {
+        completedId = slot.def.id;
+        doctrineChosen = done.doctrineChosen;
+      }
+    } else {
+      survivors.push(slot);
+    }
+  }
+
+  techState.totalScience += spent;
+  writeResearchSlots(techState, survivors);
+  return { completedId, spent, doctrineChosen, schoolPointsGained };
 }
 
 /** 当前研究进度信息（供 UI 科研面板）。 */
@@ -547,10 +633,12 @@ export interface ActiveResearchInfo {
   speed?: number;
 }
 
-export function activeResearchInfo(techState: TechState): ActiveResearchInfo | null {
-  const def = activeTechDef(techState);
-  if (!def) return null;
-  const progress = clamp(techState.progress, 0, def.cost);
+export function activeResearchInfo(techState: TechState, techId?: string): ActiveResearchInfo | null {
+  const slots = researchSlots(techState);
+  const slot = techId ? slots.find((item) => item.techId === techId) ?? null : slots[0] ?? null;
+  if (!slot) return null;
+  const def = slot.def;
+  const progress = clamp(slot.progress, 0, def.cost);
   const school = schoolOfDef(def);
   return {
     techId: def.id,
@@ -563,6 +651,13 @@ export function activeResearchInfo(techState: TechState): ActiveResearchInfo | n
     schoolName: TECH_SCHOOLS[school]?.name ?? school,
     speed: researchSpeedFor(techState, def.id),
   };
+}
+
+/** 两个研究槽的可展示信息（科研界面用；空槽不返回）。 */
+export function activeResearchInfos(techState: TechState): ActiveResearchInfo[] {
+  return researchSlots(techState)
+    .map((slot) => activeResearchInfo(techState, slot.techId))
+    .filter((info): info is ActiveResearchInfo => info != null);
 }
 
 /* ------------------------------------------------------------------ *
@@ -999,6 +1094,16 @@ export function normalizeTechState(techState: TechState): TechState {
   if (!Array.isArray(techState.researched)) techState.researched = [];
   if (!techState.activeTech) techState.activeTech = null;
   if (!Number.isFinite(techState.progress)) techState.progress = 0;
+  if (techState.activeTech2 === undefined) techState.activeTech2 = null;
+  if (!techState.activeTech2) techState.activeTech2 = null;
+  if (!Number.isFinite(techState.progress2)) techState.progress2 = 0;
+  /* 旧存档 / 手工改档可能让两槽指向同一科技：去重并夹取进度。 */
+  if (techState.activeTech2 && techState.activeTech2 === techState.activeTech) {
+    techState.activeTech2 = null;
+    techState.progress2 = 0;
+  }
+  const slots = researchSlots(techState);
+  writeResearchSlots(techState, slots);
   if (!Number.isFinite(techState.totalScience)) techState.totalScience = 0;
   if (!techState.doctrineChoices || typeof techState.doctrineChoices !== "object") techState.doctrineChoices = {};
   if (!techState.schoolPoints || typeof techState.schoolPoints !== "object") techState.schoolPoints = {};

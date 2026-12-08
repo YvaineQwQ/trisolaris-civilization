@@ -24,7 +24,7 @@ import {
   TECH_SCHOOLS, TECH_SCHOOL_ORDER, techsByBranch, techsByCategory,
 } from "../technology/tree";
 import {
-  activeResearchInfo, aggregateTechEffects, canResearch, derivedSchoolPoints, developmentProgramInfo,
+  activeResearchInfo, activeResearchInfos, aggregateTechEffects, canResearch, derivedSchoolPoints, developmentProgramInfo,
   doctrineGroups, fundingModifiers, getTechMultipliers, normalizeTechState, researchBoostQuote,
   researchSpeedBreakdown, schoolMastery, techDisplayName,
 } from "../technology/system";
@@ -139,6 +139,9 @@ function civView(state: GameState, game: Game): CivView {
   const jobs = Math.max(0, totalWorkers(state.buildings));
   const employed = Math.min(workforce, jobs);
   const research = activeResearchInfo(state.tech);
+  const researchList = activeResearchInfos(state.tech);
+  const scienceRateNow = civ.scienceRate > 0 ? civ.scienceRate : state.civ.flows.science?.produced ?? 0;
+  const slotShare = researchList.length > 0 ? 1 / researchList.length : 1;
   const era = eraStatus(civ, state.tech, state.buildings, state.observation.level);
   const stability = stabilityDisplay(civ.stability);
   return {
@@ -159,13 +162,15 @@ function civView(state: GameState, game: Game): CivView {
       factors: stabilityFactorViews(state),
     },
     science: {
-      rate: civ.scienceRate > 0 ? civ.scienceRate : state.civ.flows.science?.produced ?? 0,
+      rate: scienceRateNow,
       activeTechId: state.tech.activeTech,
       activeTechName: research?.name ?? (state.tech.activeTech ? techDisplayName(state.tech.activeTech) : null),
       progress: research?.progress ?? 0,
       cost: research?.cost ?? 0,
       percent: research?.percent ?? 0,
-      etaTurns: research && civ.scienceRate > 0 ? Math.ceil(research.remaining / Math.max(1e-6, civ.scienceRate)) : null,
+      etaTurns: research && scienceRateNow > 0
+        ? Math.ceil(research.remaining / Math.max(1e-6, scienceRateNow * slotShare * Math.max(1, research.speed ?? 1)))
+        : null,
     },
     industry: {
       capacity: civ.industryCapacity,
@@ -388,6 +393,10 @@ function techTreeView(state: GameState): TechTreeView {
   const funding = fundingModifiers(state.tech);
   const boostQuote = researchBoostQuote(state.tech, state.civ.era, state.civ.turn);
   const activeInfo = activeResearchInfo(state.tech);
+  /* v1.9.2：两个研究槽平分科研预算，ETA 按单槽份额估算。 */
+  const researchList = activeResearchInfos(state.tech);
+  const scienceRateNow = state.civ.scienceRate > 0 ? state.civ.scienceRate : state.civ.flows.science?.produced ?? 0;
+  const slotShare = researchList.length > 0 ? 1 / researchList.length : 1;
   const activeBuildingFactor = 1 + (aggregateBuildingEffects(state.buildings, BUILDING_DEFS, state.civ.era).researchSpeed ?? 0);
   const breakdownInfo = activeInfo ? researchSpeedBreakdown(state.tech, activeInfo.techId) : null;
   const boostView = {
@@ -409,6 +418,16 @@ function techTreeView(state: GameState): TechTreeView {
     researchedTotal: allTechs.filter((t) => t.researched).length,
     totalTechs: allTechs.length,
     activeTechId: state.tech.activeTech,
+    activeResearches: researchList.map((info) => ({
+      techId: info.techId,
+      name: info.name,
+      progress: info.progress,
+      cost: info.cost,
+      percent: info.percent,
+      etaTurns: scienceRateNow > 0
+        ? Math.ceil(info.remaining / Math.max(1e-6, scienceRateNow * slotShare * Math.max(1, info.speed ?? 1)))
+        : null,
+    })),
     development: {
       unlocked: developmentInfo.unlocked,
       chosen: developmentInfo.chosen,

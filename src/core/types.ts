@@ -627,6 +627,10 @@ export interface TechState {
   activeTech: string | null;
   /** Progress in research points toward active tech. */
   progress: number;
+  /** v1.9.2 第二研究槽（最多同时 2 项研究）。缺省 = 空槽。 */
+  activeTech2?: string | null;
+  /** 第二研究槽的进度（科研点）。 */
+  progress2?: number;
   totalScience: number;
   /** v1.3 研究重心；null 表示均衡。 */
   schoolFocus?: TechSchool | null;

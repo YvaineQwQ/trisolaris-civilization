@@ -17,6 +17,7 @@
  * 不传 era 时完全保持旧行为（×1），向后兼容。
  */
 import { clamp, clamp01 } from "../core/math";
+import { MAX_CONCURRENT_BUILDS } from "../core/balance";
 import { buildingEra, outdatedMultiplier } from "../civilization/eras";
 import { RESOURCE_IDS, amountText, resourceName } from "../civilization/resources";
 import { canAfford, spendResources } from "../civilization/state";
@@ -88,6 +89,14 @@ export function checkBuild(
   const def = getBuildingDef(buildingId);
   if (!def) return { ok: false, reason: "未知建筑" };
 
+  /* v1.9.2：施工现场有上限，前中期不可能同时铺开大量工程。 */
+  if (buildingState.queue.length >= MAX_CONCURRENT_BUILDS) {
+    return {
+      ok: false,
+      reason: `施工队已满：最多同时进行 ${MAX_CONCURRENT_BUILDS} 个工程`,
+    };
+  }
+
   const built = getBuildingCount(buildingState, buildingId);
   const queued = buildingState.queue.filter((j) => j.buildingId === buildingId).length;
   const maxCount = def.maxCount ?? (def.unique ? 1 : null);
@@ -142,6 +151,9 @@ export function startConstruction(
   def: BuildingDef,
   year: number,
 ): StartConstructionResult {
+  if (buildingState.queue.length >= MAX_CONCURRENT_BUILDS) {
+    return { ok: false, reason: `施工队已满：最多同时进行 ${MAX_CONCURRENT_BUILDS} 个工程`, jobId: null };
+  }
   const built = getBuildingCount(buildingState, def.id);
   const queued = buildingState.queue.filter((j) => j.buildingId === def.id).length;
   const maxCount = def.maxCount ?? ((def as BuildingDefEx).unique ? 1 : null);
@@ -192,6 +204,9 @@ export function startUpgrade(
 ): UpgradeStartResult {
   if (sourceDef.upgradeTo !== targetDef.id) {
     return { ok: false, reason: sourceDef.name + " 无法升级为 " + targetDef.name, jobId: null };
+  }
+  if (buildingState.queue.length >= MAX_CONCURRENT_BUILDS) {
+    return { ok: false, reason: `施工队已满：最多同时进行 ${MAX_CONCURRENT_BUILDS} 个工程`, jobId: null };
   }
   const requiredEra = buildingEra(targetDef);
   if (civ.era < requiredEra) {

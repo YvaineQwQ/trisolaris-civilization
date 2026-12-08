@@ -4,6 +4,7 @@
  * 收起状态只保留图标；时间轴（暂停 / 倍速 / 单步）在此统一管理。
  */
 import { TIME_SPEEDS } from "../core/constants";
+import { speedStressFor } from "../core/balance";
 import type { ViewModel } from "../game/viewTypes";
 import type { GameShell, ModalKind } from "./types";
 import { append, clear, el, on, setClass, setText } from "./dom";
@@ -156,7 +157,11 @@ export function createDock(shell: GameShell): DockHandle {
       pauseIconWrap.appendChild(icon(view.meta.paused ? "play" : "pause", 16));
       pauseBtn.title = view.meta.paused ? "继续游戏（空格）" : "暂停游戏（空格）";
       for (let i = 0; i < speedButtons.length; i += 1) {
+        const speedValue = TIME_SPEEDS[i + 1] ?? 0;
+        const stress = speedStressFor(speedValue);
         setClass(speedButtons[i], "is-active", view.meta.speedIndex === i + 1);
+        setClass(speedButtons[i], "has-stress", stress.stabilityPenalty > 0);
+        speedButtons[i].title = stress.label ? speedValue + "× · " + stress.label : "设置速度 " + speedValue + "×";
       }
     },
     toggleCollapsed,

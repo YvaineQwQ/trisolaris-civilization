@@ -10,6 +10,9 @@
  *
  * 事件链 / 概率乘数见 src/events/system.ts 的 CHAIN_INFLUENCE 与 docs/EVENTS.md。
  */
+import { EVENT_EFFECT_SCALE } from "../core/balance";
+import { clamp } from "../core/math";
+import { BASE_RESOURCE_CAPACITY } from "../civilization/resources";
 import { POLITICS_EVENT_DEFS } from "./politics-events";
 import type {
   EventCategory,
@@ -2469,11 +2472,70 @@ export const EVENT_DEFS: GameEventDef[] = [
   },
 ];
 
+/**
+ * 单次事件效果的硬上限（与文档一致）。
+ * 定义层在放大效果时就按这组上限夹取，保证「声明值 = 实际可落地值」。
+ */
+export const EVENT_EFFECT_CAPS = {
+  /** 人口变化占当前人口比例上限。 */
+  populationPct: 0.08,
+  /** 稳定度绝对变化上限。 */
+  stability: 12,
+  /** 政治资本绝对变化上限。 */
+  capital: 15,
+  /** 单种资源变化占其基础库存容量的比例上限。 */
+  resourcePct: 0.08,
+  /** 部门关系单次变化上限。 */
+  relation: 25,
+  /** 灾害压力单次变化上限。 */
+  hazardStress: 20,
+} as const;
+
+/**
+ * v1.9.2：事件收益与代价同时放大。
+ *
+ * 在定义表加载后统一按 EVENT_EFFECT_SCALE 放大数值型效果，这样
+ * `forecastEventEffects`、`applyEventEffects` 与区间随机结算读到的都是同一份数字，
+ * 不会出现「预览很小、实际很疼」的偏差。放大后仍夹在 EVENT_EFFECT_CAPS 内，
+ * 避免声明值超过落地上限导致「写了但没生效」。`influence` / `flags` / 政治 buff
+ * 的乘数属于概率与长期系数，不在这里放大。
+ */
+function scaleEventEffects(effects: EventEffects): EventEffects {
+  const k: number = EVENT_EFFECT_SCALE;
+  if (!Number.isFinite(k) || k <= 0) return effects;
+  if (effects.resources) {
+    for (const id of Object.keys(effects.resources) as (keyof typeof effects.resources)[]) {
+      const value = effects.resources[id];
+      if (typeof value !== "number" || !Number.isFinite(value)) continue;
+      const cap = Math.max(1, BASE_RESOURCE_CAPACITY[id as keyof typeof BASE_RESOURCE_CAPACITY] * EVENT_EFFECT_CAPS.resourcePct);
+      if (Math.abs(value) >= cap) continue;
+      effects.resources[id] = Math.sign(value) * Math.min(cap, Math.round(Math.abs(value) * k));
+    }
+  }
+  const scaled = (value: number | undefined, hi: number, step = 100): number | undefined => {
+    if (value == null || !Number.isFinite(value)) return value;
+    return clamp(Math.round(value * k * step) / step, -hi, hi);
+  };
+  if (effects.stability != null) effects.stability = scaled(effects.stability, EVENT_EFFECT_CAPS.stability);
+  if (effects.population != null) effects.population = scaled(effects.population, 2000 * EVENT_EFFECT_CAPS.populationPct);
+  if (effects.populationPct != null) effects.populationPct = scaled(effects.populationPct, EVENT_EFFECT_CAPS.populationPct, 10000);
+  if (effects.science != null) effects.science = scaled(effects.science, Number.POSITIVE_INFINITY);
+  if (effects.capital != null) effects.capital = scaled(effects.capital, EVENT_EFFECT_CAPS.capital);
+  if (effects.hazardStress != null) effects.hazardStress = scaled(effects.hazardStress, EVENT_EFFECT_CAPS.hazardStress);
+  if (effects.relation && Number.isFinite(effects.relation.delta)) {
+    effects.relation.delta = clamp(Math.round(effects.relation.delta * k), -EVENT_EFFECT_CAPS.relation, EVENT_EFFECT_CAPS.relation);
+  }
+  return effects;
+}
+
+for (const def of EVENT_DEFS) {
+  for (const choice of def.choices) scaleEventEffects(choice.effects);
+}
+
 /** id → 定义索引。 */
 export const EVENT_DEF_MAP: Record<string, GameEventDef> = Object.fromEntries(
   EVENT_DEFS.map((def) => [def.id, def]),
 );
-
 /** 依据 id 取事件定义；未知 id 返回 null。 */
 export function getEventDef(id: string): GameEventDef | null {
   return EVENT_DEF_MAP[id] ?? null;

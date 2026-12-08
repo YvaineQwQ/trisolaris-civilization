@@ -165,6 +165,8 @@ describe("game integration", () => {
     // Primitive era: no observatory, no observation tasks yet.
     expect(game.state.observation.level).toBe(0);
     expect(game.view().observation.taskOptions.some((o) => o.enabled)).toBe(false);
+    /* v1.9.2：建筑成本提高，测试直接补足矿物，避免把平衡数值耦合进集成测试。 */
+    game.state.civ.resources.minerals.amount = 2000;
     game.startBuilding("observatory");
     game.setSpeedIndex(7);
     run(game, 16, 0.04);
@@ -200,6 +202,8 @@ describe("game integration", () => {
 
   it("builds a structure and spends resources", () => {
     const game = makeGame();
+    game.state.civ.resources.minerals.amount = 2000;
+    game.state.civ.resources.food.amount = 2000;
     const mineralsBefore = game.state.civ.resources.minerals.amount;
     game.startBuilding("farm1");
     expect(game.state.buildings.queue.length).toBe(1);

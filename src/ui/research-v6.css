@@ -23,6 +23,11 @@
 .tri-v6-headstats { display: flex; flex-direction: column; gap: 4px; text-align: right; max-width: 42%; }
 .tri-v6-kicker { font: 600 10px/1.3 "JetBrains Mono", Consolas, monospace; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.72; }
 .tri-v6-active { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+/* v1.9.2：两个研究槽各占一行，槽内是「名称 + 科研点进度 + 中止」。 */
+.tri-v6-active { flex-direction: column; align-items: stretch; gap: 6px; }
+.tri-v6-slot { display: flex; flex-direction: column; gap: 3px; }
+.tri-v6-slothead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tri-v6-slothead .tri-v6-activemeta { flex: 1 1 auto; min-width: 0; }
 .tri-v6-activename { font-size: 15px; font-weight: 700; }
 .tri-v6-activemeta { font: 11px/1.3 Consolas, monospace; opacity: 0.72; }
 .tri-v6-headmeta { font-size: 11px; opacity: 0.8; }

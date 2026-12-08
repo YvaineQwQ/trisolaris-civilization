@@ -300,6 +300,9 @@ input, select, textarea { font-family: inherit; color: inherit; }
 .tri-speed-btn:last-child { border-right: none; }
 .tri-speed-btn:hover { background: rgba(30, 58, 88, 0.9); color: var(--text); }
 .tri-speed-btn.is-active { background: rgba(63, 208, 255, 0.22); color: #d9f7ff; box-shadow: inset 0 -1px 0 var(--accent); }
+/* v1.9.2：4x 起的高时间流速带稳定度/效率惩罚，按警示色标出。 */
+.tri-speed-btn.has-stress { color: #ffc857; }
+.tri-speed-btn.is-active.has-stress { box-shadow: inset 0 -2px 0 #ffc857; }
 .tri-hud-icon-btn {
   width: 32px; height: 32px; display: flex; align-items: center; justify-content: center;
   border-radius: 7px; border: 1px solid var(--line); background: rgba(14, 26, 42, 0.8);
