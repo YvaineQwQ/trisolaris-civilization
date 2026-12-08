@@ -394,6 +394,11 @@ export interface CivilizationState {
   industryUsed: number;
   era: number;
   turn: number;
+  /**
+   * v1.9.3：手动时代晋升。条件达标后由玩家支付资源启动，
+   * 经过若干回合完成；完成后 `era` 才 +1。
+   */
+  eraAdvance?: EraAdvanceState | null;
   /** Starvation pressure accumulates when food is short. */
   starvation: number;
   /** Number of consecutive turns with critical conditions. */
@@ -405,6 +410,19 @@ export interface CivilizationState {
   defeatReason: string | null;
   populationHistory: { year: number; population: number; stability: number; tempC: number }[];
   unlockFlags: { colony: boolean; planetEngine: boolean; deepSpace: boolean };
+}
+
+/** v1.9.3：一次进行中的时代晋升。 */
+export interface EraAdvanceState {
+  /** 目标时代（启动时 = 当前时代 + 1）。 */
+  targetEra: number;
+  /** 剩余回合数；归零当回合完成晋升。 */
+  turnsLeft: number;
+  totalTurns: number;
+  startedTurn: number;
+  startedYear: number;
+  /** 启动时已支付的成本快照（展示用）。 */
+  paid: Partial<Record<ResourceId, number>>;
 }
 
 export interface ColonyState {
@@ -539,6 +557,10 @@ export interface EraDef {
   unlockSummary: string;
   /** 进入本时代所需条件（era 1 为空）。 */
   requirements: EraRequirementDef[];
+  /** v1.9.3：进入本时代需要支付的一次性资源成本（手动晋升）。 */
+  advanceCost: Partial<Record<ResourceId, number>>;
+  /** v1.9.3：晋升所需回合数（1 回合 = TURN_YEARS 年）。 */
+  advanceTurns: number;
 }
 
 /** ---------------------------------------------------------------- *

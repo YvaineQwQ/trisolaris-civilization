@@ -32,7 +32,7 @@ import { buildTaskOptions, levelInfo, maxLevel } from "../observation/observator
 import {
   observationTaskViewData, predictionViewData, targetLabel,
 } from "../observation/observation";
-import { buildingEra, eraStatus, resourceUnlocked } from "../civilization/eras";
+import { buildingEra, eraAdvancePlan, eraStatus, getEraDef, resourceUnlocked } from "../civilization/eras";
 import { hazardRiskLevel } from "../events/hazards";
 import { STAR_BASE_NAMES, STAR_COLORS } from "../core/constants";
 import type { Game } from "./game";
@@ -197,6 +197,29 @@ function civView(state: GameState, game: Game): CivView {
       })),
       canAdvance: era.canAdvance,
       unlockSummary: era.unlockSummary,
+      advance: (() => {
+        const plan = eraAdvancePlan(civ, state.tech, state.buildings, state.observation.level);
+        const transition = plan.transition;
+        return {
+          targetEra: plan.targetEra > 0 ? plan.targetEra : null,
+          targetName: plan.targetEra > 0 ? getEraDef(plan.targetEra).name : null,
+          cost: flowCosts(plan.cost, civ),
+          turns: plan.turns,
+          ready: plan.ready,
+          reason: plan.reason,
+          transition: transition
+            ? {
+                targetEra: transition.targetEra,
+                targetName: getEraDef(transition.targetEra).name,
+                turnsLeft: transition.turnsLeft,
+                totalTurns: transition.totalTurns,
+                percent: transition.totalTurns > 0
+                  ? clamp(1 - transition.turnsLeft / transition.totalTurns, 0, 1)
+                  : 1,
+              }
+            : null,
+        };
+      })(),
     },
     colony: civ.colony
       ? {

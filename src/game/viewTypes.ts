@@ -164,6 +164,25 @@ export interface CivView {
     requirements: EraRequirementView[];
     canAdvance: boolean;
     unlockSummary: string;
+    /** v1.9.3：手动晋升信息（成本 / 工期 / 进行中的进度）。 */
+    advance: {
+      targetEra: number | null;
+      targetName: string | null;
+      /** 需要支付的资源；不可用时也可展示。 */
+      cost: FlowCostView[];
+      /** 需要等待的回合数。 */
+      turns: number;
+      /** 现在是否可以启动。 */
+      ready: boolean;
+      reason: string | null;
+      transition: {
+        targetEra: number;
+        targetName: string;
+        turnsLeft: number;
+        totalTurns: number;
+        percent: number;
+      } | null;
+    };
   };
   colony: {
     exists: boolean;
@@ -925,6 +944,8 @@ export interface GameActions {
   startObservation(kind: ObservationKind, target: StarTarget): void;
   cancelObservation(): void;
   upgradeObservatory(): void;
+  /** v1.9.3：条件达标后支付资源、启动时代晋升（需等待若干回合）。 */
+  startEraAdvance(): void;
   refreshPrediction(): void;
   foundColony(): void;
   buildPlanetEngine(): void;

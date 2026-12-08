@@ -74,6 +74,9 @@ function autoPlay(game: Game, targetYears: number): void {
       }
     }
 
+    // 1.5) era ascension: v1.9.3 requires a manual, resource-paid promotion.
+    if (view.civ.era.advance.ready) game.actions.startEraAdvance();
+
     // 2) observatory upgrades as soon as era + tech allow.
     if (view.observatory.next?.canUpgrade) game.upgradeObservatory();
 

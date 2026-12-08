@@ -8,10 +8,12 @@
  */
 import { ERAS, ERA_MAX, RESOURCE_UNLOCK_ERA } from "../core/constants";
 import type {
-  BuildingDef, BuildingState, CivilizationState, EraDef, EraRequirementDef, EraRequirementKind,
+  BuildingDef, BuildingState, CivilizationState, EraAdvanceState, EraDef, EraRequirementDef, EraRequirementKind,
   ResourceId, TechState,
 } from "../core/types";
 import { clamp01 } from "../core/math";
+import { canAfford } from "./state";
+import { RESOURCE_DEFS } from "./resources";
 import { getTechDef } from "../technology/tree";
 
 export interface EraRequirementStatus extends EraRequirementDef {
@@ -126,6 +128,71 @@ export function applyEraAdvance(civ: CivilizationState): number | null {
   if (civ.era >= ERA_MAX) return null;
   civ.era += 1;
   return civ.era;
+}
+
+/* ------------------------------------------------------------------ *
+ *  v1.9.3 手动时代晋升
+ * ------------------------------------------------------------------ */
+
+/** 一次时代晋升的完整计划（供 Game 动作与 UI 共用）。 */
+export interface EraAdvancePlan {
+  /** 目标时代；已达最终时代时为 0。 */
+  targetEra: number;
+  /** 需要支付的一次性资源。 */
+  cost: Partial<Record<ResourceId, number>>;
+  /** 需要等待的回合数。 */
+  turns: number;
+  /** 现在是否可以启动晋升。 */
+  ready: boolean;
+  /** 不能启动的原因。 */
+  reason: string | null;
+  /** 进行中的晋升（没有则为 null）。 */
+  transition: EraAdvanceState | null;
+}
+
+/** 解析「条件是否达标 + 资源是否足够 + 是否已在晋升中」。 */
+export function eraAdvancePlan(
+  civ: CivilizationState,
+  techState: TechState,
+  buildingState: BuildingState,
+  observatoryLevel: number,
+): EraAdvancePlan {
+  const transition = civ.eraAdvance ?? null;
+  if (civ.era >= ERA_MAX) {
+    return { targetEra: 0, cost: {}, turns: 0, ready: false, reason: "已达最终时代", transition: null };
+  }
+  const targetEra = civ.era + 1;
+  const def = getEraDef(targetEra);
+  const cost = def.advanceCost ?? {};
+  const turns = Math.max(1, Math.round(def.advanceTurns ?? 1));
+  if (transition) {
+    return {
+      targetEra: transition.targetEra,
+      cost,
+      turns: transition.totalTurns,
+      ready: false,
+      reason: `晋升筹备中（剩余 ${transition.turnsLeft} 回合）`,
+      transition,
+    };
+  }
+  const unmet = evaluateRequirements(targetEra, civ, techState, buildingState, observatoryLevel)
+    .filter((status) => !status.met);
+  if (unmet.length > 0) {
+    return {
+      targetEra,
+      cost,
+      turns,
+      ready: false,
+      reason: "时代条件未满足：" + unmet.map((status) => status.label).join("、"),
+      transition: null,
+    };
+  }
+  const afford = canAfford(civ, cost);
+  if (!afford.ok) {
+    const names = afford.missing.map((id) => RESOURCE_DEFS[id]?.name ?? id).join("、");
+    return { targetEra, cost, turns, ready: false, reason: "晋升资源不足：" + names, transition: null };
+  }
+  return { targetEra, cost, turns, ready: true, reason: null, transition: null };
 }
 
 /** 资源是否已被当前时代解锁。 */

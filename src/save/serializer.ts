@@ -52,10 +52,11 @@ export function validateGameState(raw: unknown): ParseResult {
 }
 
 /* ------------------------------------------------------------------ *
- *  旧存档显示名迁移：星名改阿尔法/贝塔/伽马，部长名改英文部门名
+ *  旧存档显示名迁移：星名改 Alpha/Beta/Gamma，部长名改英文部门名
  * ------------------------------------------------------------------ */
 
-const LEGACY_STAR_NAMES = new Set(["赤曜", "青曜", "幽曜"]);
+/** 历史版本用过的中文星名（赤曜系 + 音译系），读档时统一改成英文代号。 */
+const LEGACY_STAR_NAMES = new Set(["赤曜", "青曜", "幽曜", "阿尔法", "贝塔", "伽马"]);
 
 function stableIndex(text: string, mod: number): number {
   let hash = 2166136261;

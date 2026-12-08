@@ -19,6 +19,7 @@ import { lineChart, meterBar, ringGauge, sparkline, toneForConfidence } from "./
 import type { LineChartHandle, MeterHandle, RingHandle, SparkHandle } from "./charts";
 import { au, clamp01, int, num, pct, perYear, signed, temp } from "./format";
 import { chip, divider, emptyBox, knowledgeFlag, kv, resourceIconName, section, statBig } from "./widgets";
+import { TURN_YEARS } from "../core/constants";
 import type { KvHandle } from "./widgets";
 import { ART, artImage, setArtImage } from "./art";
 import {
@@ -206,6 +207,9 @@ export function createLeftPanel(shell: GameShell): LeftPanelHandle {
           api.actions.upgradeBuilding(buildingId);
           shell.requestRefresh();
         }
+      } else if (action === "advance-era") {
+        api.actions.startEraAdvance();
+        shell.requestRefresh();
       }
     }),
   );
@@ -324,10 +328,24 @@ export function createLeftPanel(shell: GameShell): LeftPanelHandle {
     const unlockLabel = el("div", { cls: "tri-era-unlock-label", text: "本时代解锁" });
     const unlockSummary = el("p", { cls: "tri-era-unlock", text: "" });
     append(eraCard, eraTop, eraSub, eraDesc, eraBar.el, eraNext, rail.el, unlockLabel, unlockSummary);
-
-    const reqSection = section("时代进程", { icon: "target", hint: "达成条件后自动进入下一时代", arc: true });
+    const reqSection = section("时代进程", { icon: "target", hint: "条件与资源齐备后手动晋升", arc: true });
     const requirements: RequirementListHandle = requirementList();
     reqSection.body.appendChild(requirements.el);
+
+    /* v1.9.3：手动时代晋升——支付资源 + 等待工期，完成后才进入下一时代。 */
+    const advanceBox = el("div", { cls: "tri-era-advance" });
+    const advanceBtn = el("button", {
+      cls: "tri-btn tri-btn-primary tri-era-advance-btn",
+      attrs: { type: "button", "data-action": "advance-era" },
+    });
+    advanceBtn.appendChild(icon("spark", 15));
+    const advanceBtnLabel = el("span", { cls: "tri-btn-label", text: "晋升时代" });
+    advanceBtn.appendChild(advanceBtnLabel);
+    const advanceMeta = el("p", { cls: "tri-era-advance-meta", text: "" });
+    const advanceBar = meterBar("violet");
+    advanceBar.el.classList.add("tri-era-advance-bar", "tri-hidden");
+    append(advanceBox, advanceBtn, advanceBar.el, advanceMeta);
+    reqSection.body.appendChild(advanceBox);
     wrap.appendChild(eraCard);
     wrap.appendChild(reqSection.el);
 
@@ -384,6 +402,38 @@ export function createLeftPanel(shell: GameShell): LeftPanelHandle {
     append(colonySection.body, colonyKv.el, colonyName.el, colonyLevel.el, colonyPop.el, colonyMeters);
     wrap.appendChild(colonySection.el);
 
+    function updateEraAdvance(advance: ViewModel["civ"]["era"]["advance"]): void {
+      const transition = advance.transition;
+      if (transition) {
+        advanceBtn.disabled = true;
+        setText(advanceBtnLabel, "晋升筹备中");
+        advanceBar.el.classList.remove("tri-hidden");
+        advanceBar.update(transition.percent, { tone: "violet" });
+        setText(
+          advanceMeta,
+          "目标 E" + transition.targetEra + " " + transition.targetName
+            + " · 剩余 " + transition.turnsLeft + " / " + transition.totalTurns + " 回合",
+        );
+        return;
+      }
+      advanceBar.el.classList.add("tri-hidden");
+      if (advance.targetEra == null) {
+        advanceBtn.disabled = true;
+        setText(advanceBtnLabel, "已达最终时代");
+        setText(advanceMeta, "");
+        return;
+      }
+      advanceBtn.disabled = !advance.ready;
+      setText(advanceBtnLabel, "晋升至 E" + advance.targetEra + " " + (advance.targetName ?? ""));
+      const costText = advance.cost.map((item) => item.name + " " + num(item.amount)).join(" · ") || "无消耗";
+      setText(
+        advanceMeta,
+        advance.ready
+          ? "消耗 " + costText + " · 耗时 " + advance.turns + " 回合（约 " + (advance.turns * TURN_YEARS).toFixed(1) + " 年）"
+          : (advance.reason ?? "条件不足"),
+      );
+    }
+
     return {
       el: wrap,
       update(view) {
@@ -404,6 +454,7 @@ export function createLeftPanel(shell: GameShell): LeftPanelHandle {
         );
         setText(unlockSummary, era.unlockSummary || "—");
         requirements.update(era.requirements, era.nextEraName);
+        updateEraAdvance(era.advance);
         const metCount = era.requirements.filter((requirement) => requirement.met).length;
         reqSection.setArc(
           era.requirements.length > 0 ? metCount / era.requirements.length : era.progress,

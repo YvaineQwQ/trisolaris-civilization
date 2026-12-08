@@ -204,16 +204,21 @@ export function createHud(shell: GameShell): HudHandle {
       eraChip.dataset.era = String(era.value);
       setText(eraName, era.name);
       setText(eraSub, era.subtitle || "");
-      setText(eraNext, era.nextEraName
-        ? "距 " + era.nextEraName + " 门槛 · " + pct(era.progress, 0) + "（" + era.nextThreshold + "）"
-        : "已达最高时代 · 文明进入星际纪元");
+      setText(eraNext, era.advance.transition
+        ? "晋升中 · E" + era.advance.transition.targetEra + " " + era.advance.transition.targetName
+          + " · 剩余 " + era.advance.transition.turnsLeft + " 回合"
+        : era.advance.ready
+          ? "条件与资源就绪 · 在文明档案启动晋升"
+          : era.nextEraName
+            ? "距 " + era.nextEraName + " 门槛 · " + pct(era.progress, 0) + "（" + era.nextThreshold + "）"
+            : "已达最高时代 · 文明进入星际纪元");
 
       /* 时代进度弧：E1→E5 共 5 段，填充 = 历史时代数 + 当前时代进度 */
       const eraOverall = clamp01((era.value - 1 + era.progress) / 5);
       eraArc.update(eraOverall, {
         text: "E" + era.value,
         caption: pct(era.progress, 0),
-        tone: era.canAdvance ? "ok" : "accent",
+        tone: era.advance.ready || era.advance.transition ? "ok" : "accent",
         marker: era.nextEraName ? era.value / 5 : null,
       });
       setText(eraDialNote, era.nextEraName ? "→ " + era.nextEraName : "最终时代");

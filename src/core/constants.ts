@@ -58,10 +58,11 @@ export const STAR_COLORS: Record<string, string> = {
   C: "#b48cff",
 };
 
+/** 三颗恒星的英文代号（v1.9.3 起与国际星表口径一致：Alpha / Beta / Gamma）。 */
 export const STAR_BASE_NAMES: Record<string, string> = {
-  A: "阿尔法",
-  B: "贝塔",
-  C: "伽马",
+  A: "Alpha",
+  B: "Beta",
+  C: "Gamma",
 };
 
 export const STAR_BASE_COLOR_NAMES: Record<string, string> = {
@@ -236,6 +237,8 @@ export const ERAS: import("./types").EraDef[] = [
     description: "一小群人在三颗太阳下学会用火、耕种与计数。他们还没有金属与电力，只有观星台和代代相传的星象记忆。",
     unlockSummary: "食物 / 水 / 矿物 / 知识；原始农田、聚落营地、水井、采石场、长者议事棚、观星台。",
     requirements: [],
+    advanceCost: {},
+    advanceTurns: 0,
   },
   {
     era: 2,
@@ -248,6 +251,9 @@ export const ERAS: import("./types").EraDef[] = [
       { id: "techs", label: "累计研究 2 项科技", kind: "techsTotal", target: 2, unit: "项" },
       { id: "obs", label: "建成观星台（观测 Lv.1）", kind: "observatoryLevel", target: 1, unit: "级" },
     ],
+    /* v1.9.3：条件达标后手动晋升，需支付资源并等待 3 回合。 */
+    advanceCost: { minerals: 260, food: 500 },
+    advanceTurns: 3,
   },
   {
     era: 3,
@@ -261,6 +267,8 @@ export const ERAS: import("./types").EraDef[] = [
       { id: "techs2", label: "完成 2 项城邦时代科技", kind: "techsInEra", target: 2, era: 2, unit: "项" },
       { id: "obs", label: "专业天文台（观测 Lv.2）", kind: "observatoryLevel", target: 2, unit: "级" },
     ],
+    advanceCost: { minerals: 700, metals: 200, food: 700 },
+    advanceTurns: 4,
   },
   {
     era: 4,
@@ -274,6 +282,8 @@ export const ERAS: import("./types").EraDef[] = [
       { id: "techs3", label: "完成 2 项蒸汽时代科技", kind: "techsInEra", target: 2, era: 3, unit: "项" },
       { id: "obs", label: "高级观测中心（观测 Lv.3）", kind: "observatoryLevel", target: 3, unit: "级" },
     ],
+    advanceCost: { minerals: 1400, metals: 600, energy: 500 },
+    advanceTurns: 5,
   },
   {
     era: 5,
@@ -287,6 +297,8 @@ export const ERAS: import("./types").EraDef[] = [
       { id: "techs4", label: "完成 2 项电气时代科技", kind: "techsInEra", target: 2, era: 4, unit: "项" },
       { id: "obs", label: "高级观测中心（观测 Lv.3）", kind: "observatoryLevel", target: 3, unit: "级" },
     ],
+    advanceCost: { minerals: 2200, metals: 1000, energy: 1100 },
+    advanceTurns: 6,
   },
   {
     era: 6,
@@ -300,6 +312,8 @@ export const ERAS: import("./types").EraDef[] = [
       { id: "techs5", label: "完成 2 项信息时代科技", kind: "techsInEra", target: 2, era: 5, unit: "项" },
       { id: "obs", label: "轨道动力学研究所（观测 Lv.5）", kind: "observatoryLevel", target: 5, unit: "级" },
     ],
+    advanceCost: { minerals: 3200, metals: 1600, energy: 2000 },
+    advanceTurns: 8,
   },
 ] as const;
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ERA_MAX, ERAS, OBSERVATORY_LEVELS, RESOURCE_UNLOCK_ERA } from "../../src/core/constants";
 import {
-  applyEraAdvance, canAdvanceEra, eraStatus, getEraDef, migrateLegacyEra, resourceUnlocked, techsInEra,
+  applyEraAdvance, canAdvanceEra, eraAdvancePlan, eraStatus, getEraDef, migrateLegacyEra, resourceUnlocked, techsInEra,
 } from "../../src/civilization/eras";
 import { createCivilizationState } from "../../src/civilization/state";
 import { createBuildingState } from "../../src/buildings/system";
@@ -42,8 +42,16 @@ describe("v1.6 六时代常量", () => {
     for (const era of ERAS) {
       expect(era.description.length, era.name).toBeGreaterThan(10);
       expect(era.unlockSummary.length, era.name).toBeGreaterThan(10);
-      if (era.era === 1) expect(era.requirements).toEqual([]);
-      else expect(era.requirements.length, era.name).toBeGreaterThanOrEqual(3);
+      if (era.era === 1) {
+        expect(era.requirements).toEqual([]);
+        expect(era.advanceCost).toEqual({});
+        expect(era.advanceTurns).toBe(0);
+      } else {
+        expect(era.requirements.length, era.name).toBeGreaterThanOrEqual(3);
+        /* v1.9.3：每个时代都有明确的晋升成本与工期。 */
+        expect(Object.keys(era.advanceCost).length, era.name).toBeGreaterThan(0);
+        expect(era.advanceTurns, era.name).toBeGreaterThanOrEqual(3);
+      }
     }
     expect(getEraDef(0).era).toBe(1);
     expect(getEraDef(99).era).toBe(6);
@@ -87,6 +95,56 @@ describe("v1.6 六时代常量", () => {
     civ.era = 6;
     expect(applyEraAdvance(civ)).toBeNull();
     expect(civ.era).toBe(6);
+  });
+
+  it("手动晋升计划：条件 / 资源 / 工期 / 进行中 / 封顶", () => {
+    const civ = createCivilizationState({ difficulty: "normal", mode: "normal", seed: "V6-PROMOTE" });
+    civ.population = 900;
+    const tech = createTechState();
+    tech.researched = ["astro_basic", "bio_basic"];
+    const buildings = createBuildingState({ camp: 1 });
+
+    /* 观测等级不足 → 条件未满足。 */
+    const unmet = eraAdvancePlan(civ, tech, buildings, 0);
+    expect(unmet.ready).toBe(false);
+    expect(unmet.reason).toContain("条件");
+    expect(unmet.targetEra).toBe(2);
+
+    /* 条件满足但资源不足。 */
+    const poor = eraAdvancePlan(civ, tech, buildings, 1);
+    expect(poor.ready).toBe(false);
+    expect(poor.reason).toContain("资源");
+
+    /* 资源齐备后可以启动，成本与工期来自时代定义。 */
+    civ.resources.minerals.amount = 900;
+    civ.resources.food.amount = 900;
+    const ready = eraAdvancePlan(civ, tech, buildings, 1);
+    expect(ready.ready).toBe(true);
+    expect(ready.targetEra).toBe(2);
+    expect(ready.cost).toEqual(getEraDef(2).advanceCost);
+    expect(ready.turns).toBe(getEraDef(2).advanceTurns);
+
+    /* 进行中：不可重复启动，并给出剩余回合。 */
+    civ.eraAdvance = {
+      targetEra: 2,
+      turnsLeft: 2,
+      totalTurns: ready.turns,
+      startedTurn: 1,
+      startedYear: 6,
+      paid: ready.cost,
+    };
+    const busy = eraAdvancePlan(civ, tech, buildings, 1);
+    expect(busy.ready).toBe(false);
+    expect(busy.reason).toContain("筹备中");
+    expect(busy.transition?.turnsLeft).toBe(2);
+
+    /* 最终时代封顶。 */
+    civ.era = 6;
+    civ.eraAdvance = null;
+    const capped = eraAdvancePlan(civ, tech, buildings, 1);
+    expect(capped.ready).toBe(false);
+    expect(capped.targetEra).toBe(0);
+    expect(capped.reason).toContain("最终时代");
   });
 
   it("旧存档时代迁移：E3 保留、旧 E4→E5、旧 E5→E6", () => {

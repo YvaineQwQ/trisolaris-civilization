@@ -6,7 +6,7 @@
  * All simulation state lives in GameState and is fully serializable.
  */
 import {
-  BASE_YEARS_PER_SECOND, DIFFICULTIES, ERA_MAX, MAX_LOG_ENTRIES, TIME_SPEEDS, TURN_YEARS,
+  BASE_YEARS_PER_SECOND, DIFFICULTIES, MAX_LOG_ENTRIES, TIME_SPEEDS, TURN_YEARS,
 } from "../core/constants";
 import { speedStressFor } from "../core/balance";
 import { GameLog } from "../core/logger";
@@ -35,7 +35,7 @@ import type { ObservationContext } from "../observation/observation";
 import { buildTaskOptions, checkUpgrade } from "../observation/observatory";
 import { observationContextFor } from "./state";
 import {
-  applyEraAdvance, buildingEra, canAdvanceEra, eraStatus, getEraDef, migrateLegacyEra, resourceUnlocked,
+  applyEraAdvance, buildingEra, eraAdvancePlan, eraStatus, getEraDef, migrateLegacyEra, resourceUnlocked,
 } from "../civilization/eras";
 import { canAfford, spendResources } from "../civilization/state";
 import {
@@ -485,9 +485,9 @@ export class Game implements GameApi, GameActions {
       this.log.add(entry.category, entry.severity, entry.message, year, turn);
     }
 
-    // 9.5) 时代进化：建筑/科技/人口条件满足时进入下一时代。
+    // 9.5) 时代晋升：条件 + 资源在玩家点击时校验，这里只推进工期与完成落地。
     this.syncObservatoryBuilding(year, s.civ.turn);
-    this.maybeAdvanceEra(year, s.civ.turn);
+    this.tickEraAdvance(year, s.civ.turn);
     this.lockUnavailableResources();
 
     /* Phase 3.4：文明换代（资源继承 80% / 科技不变 / 部长全部更换）。 */
@@ -596,27 +596,59 @@ export class Game implements GameApi, GameActions {
     }
   }
 
-  /** 满足条件时自动推进时代；可一次跨多个时代（条件早已满足时）。 */
-  private maybeAdvanceEra(year: number, turn: number): void {
+  /** 满足条件后由玩家支付资源启动时代晋升；完成后 era 才 +1。 */
+  private tickEraAdvance(year: number, turn: number): void {
     const s = this.state;
-    let guard = 0;
-    while (s.civ.era < ERA_MAX && guard < ERA_MAX) {
-      guard += 1;
-      if (!canAdvanceEra(s.civ, s.tech, s.buildings, s.observation.level)) break;
-      const newEra = applyEraAdvance(s.civ);
-      if (newEra == null) break;
-      const def = getEraDef(newEra);
-      this.log.add(
-        "milestone",
-        "success",
-        `文明进入第 ${newEra} 时代「${def.name}」（${def.subtitle}）：${def.unlockSummary}`,
-        year,
-        turn,
-      );
-      this.state.log = this.log.all();
-      this.state.nextLogId = this.log.lastId;
+    const advance = s.civ.eraAdvance;
+    if (advance) {
+      advance.turnsLeft = Math.max(0, advance.turnsLeft - 1);
+      if (advance.turnsLeft <= 0) {
+        const newEra = applyEraAdvance(s.civ);
+        s.civ.eraAdvance = null;
+        if (newEra != null) {
+          const def = getEraDef(newEra);
+          this.log.add(
+            "milestone",
+            "success",
+            `文明进入第 ${newEra} 时代「${def.name}」（${def.subtitle}）：${def.unlockSummary}`,
+            year,
+            turn,
+          );
+          this.state.log = this.log.all();
+          this.state.nextLogId = this.log.lastId;
+        }
+      }
     }
     this.obsCtx = observationContextFor(s);
+  }
+
+  /** v1.9.3：启动时代晋升——条件达标 + 支付资源 + 等待工期。 */
+  startEraAdvance(): void {
+    const s = this.state;
+    if (s.gameOver) return;
+    const plan = eraAdvancePlan(s.civ, s.tech, s.buildings, s.observation.level);
+    if (!plan.ready) {
+      this.addLog("civilization", "warning", "无法启动时代晋升：" + (plan.reason ?? "条件不足"));
+      return;
+    }
+    if (!spendResources(s.civ, plan.cost)) {
+      this.addLog("civilization", "warning", "无法启动时代晋升：晋升资源不足。");
+      return;
+    }
+    const def = getEraDef(plan.targetEra);
+    s.civ.eraAdvance = {
+      targetEra: plan.targetEra,
+      turnsLeft: plan.turns,
+      totalTurns: plan.turns,
+      startedTurn: s.civ.turn,
+      startedYear: this.yearNumber(),
+      paid: { ...plan.cost },
+    };
+    this.addLog(
+      "civilization",
+      "success",
+      `文明启动时代晋升：目标第 ${plan.targetEra} 时代「${def.name}」，预计 ${plan.turns} 回合（${plan.turns * TURN_YEARS} 年）。晋升期间条件不再校验，但资源不会退还。`,
+    );
   }
 
   /** 未解锁资源强制归零（旧时代不可能有电力/金属库存）。 */

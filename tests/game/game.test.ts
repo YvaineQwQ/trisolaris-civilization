@@ -104,6 +104,15 @@ describe("game integration", () => {
     assertFiniteState(game.state);
   });
 
+  it("uses the international star designations Alpha / Beta / Gamma", () => {
+    const game = makeGame("STAR-NAMES");
+    const stars = game.state.observation.stars;
+    expect([stars.A.name, stars.B.name, stars.C.name]).toEqual(["Alpha", "Beta", "Gamma"]);
+    const view = game.view();
+    expect(view.observation.stars.map((star) => star.name)).toEqual(["Alpha", "Beta", "Gamma"]);
+    expect(game.scene().stars.map((star) => star.name)).toEqual(["Alpha", "Beta", "Gamma"]);
+  });
+
   it("produces a complete ViewModel and both scenes without NaN", () => {
     const game = makeGame();
     game.setSpeedIndex(5);
@@ -252,16 +261,34 @@ describe("game integration", () => {
     expect(futureTech.blockedReason ?? "").toContain("时代");
   });
 
-  it("advances to the next era when its requirements are met", () => {
+  it("advances to the next era only after paying the promotion cost and waiting for the work", () => {
     const game = makeGame();
     const s = game.state;
     s.civ.population = 1000;
     s.tech.researched = ["astro_basic", "bio_basic"];
     s.observation.level = 1;
     s.civ.resources.food.amount = 3000;
+    s.civ.resources.minerals.amount = 800;
+
+    /* 人口不足时拒绝启动，不扣资源。 */
+    s.civ.population = 500;
+    game.actions.startEraAdvance();
+    expect(s.civ.eraAdvance ?? null).toBeNull();
+    expect(s.civ.resources.minerals.amount).toBe(800);
+
+    /* 条件 + 资源齐备：扣费并进入 3 回合工期，时代暂不改变。 */
+    s.civ.population = 1000;
+    game.actions.startEraAdvance();
+    expect(s.civ.eraAdvance).toMatchObject({ targetEra: 2, totalTurns: 3, turnsLeft: 3 });
+    expect(s.civ.era).toBe(1);
+    expect(s.civ.resources.minerals.amount).toBeCloseTo(800 - 260, 6);
+    expect(s.civ.resources.food.amount).toBeCloseTo(3000 - 500, 6);
+
     game.setSpeedIndex(7);
-    run(game, 60, 0.04);
-    expect(s.civ.era).toBeGreaterThanOrEqual(2);
+    run(game, 300, 0.04);
+    expect(s.civ.era).toBe(2);
+    expect(s.civ.eraAdvance ?? null).toBeNull();
+    expect(s.log.some((entry) => entry.category === "milestone" && entry.message.includes("文明进入第 2 时代"))).toBe(true);
     expect(game.view().civ.era.value).toBe(s.civ.era);
   });
 

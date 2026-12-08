@@ -374,6 +374,11 @@ input, select, textarea { font-family: inherit; color: inherit; }
 .tri-era-desc { margin: 6px 0; color: var(--muted); font-size: 10.5px; line-height: 1.55; }
 .tri-era-bar { height: 4px !important; }
 .tri-era-next { font-size: 9px; color: var(--faint); font-family: var(--mono); margin-top: 5px; }
+/* v1.9.3 手动时代晋升 */
+.tri-era-advance { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(180, 140, 255, 0.24); }
+.tri-era-advance-btn { width: 100%; justify-content: center; }
+.tri-era-advance-bar { height: 3px !important; }
+.tri-era-advance-meta { margin: 0; font-size: 9.5px; line-height: 1.5; color: var(--muted); font-family: var(--mono); }
 .tri-stat-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 8px 2px; }
 .tri-stat-row-split { grid-template-columns: 1fr auto; }
 .tri-ring-box { display: flex; flex-direction: column; align-items: center; gap: 2px; }

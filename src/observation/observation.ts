@@ -139,7 +139,7 @@ function meanSigmaPos(stars: Record<StarId, StarEstimate>): number {
 export function targetLabel(target: StarTarget): string {
   if (target === "all") return "三颗恒星";
   if (target === "planet") return "母星";
-  return (STAR_BASE_NAMES[target] ?? target) + " 星";
+  return STAR_BASE_NAMES[target] ?? target;
 }
 
 /** 某任务实际观测的恒星集合（母星观测不含恒星）。 */

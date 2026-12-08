@@ -1645,6 +1645,72 @@ export function createGameV3(shell: GameShell): GameV3Handle {
   on(cycleBackdrop, "click", closeCycleReport);
   on(cycleClose, "click", closeCycleReport);
 
+  /* ---------------- era ascension overlay（时代晋升完成弹窗） ---------------- */
+  const eraModal = el("div", {
+    cls: "v3-record-modal tri-hidden",
+    attrs: { role: "dialog", "aria-modal": "true", "aria-label": "时代晋升" },
+  });
+  const eraBackdrop = el("div", { cls: "v3-record-backdrop", attrs: { "aria-hidden": "true" } });
+  const eraWindow = el("section", { cls: "v3-record-window" });
+  const eraHead = el("header", { cls: "v3-record-head" });
+  const eraHeadText = el("div", { cls: "v3-record-headtext" });
+  const eraKicker = el("span", { cls: "v3-record-kicker", text: "ASCENSION / 时代晋升" });
+  const eraTitle = el("h2", { cls: "v3-record-title", text: "新的时代" });
+  append(eraHeadText, eraKicker, eraTitle);
+  const eraClose = el("button", { cls: "v3-record-close", text: "×", attrs: { type: "button", "aria-label": "关闭" } });
+  append(eraHead, eraHeadText, eraClose);
+  const eraBody = el("div", { cls: "v3-record-body" });
+  const eraFoot = el("footer", { cls: "v3-record-foot", text: "Esc 关闭 · 时代晋升已写入编年史" });
+  append(eraWindow, eraHead, eraBody, eraFoot);
+  append(eraModal, eraBackdrop, eraWindow);
+  stage.appendChild(eraModal);
+
+  let lastEraValue = -1;
+
+  function openEraReport(era: ViewModel["civ"]["era"], meta: ViewModel["meta"]): void {
+    setText(eraKicker, "ASCENSION / 时代晋升 · E" + era.value);
+    setText(eraTitle, "E" + era.value + " · " + era.name);
+    clear(eraBody);
+    const metaRow = el("div", { cls: "v3-record-meta" });
+    append(
+      metaRow,
+      el("span", { text: era.subtitle || era.name }),
+      el("span", { text: "星历 " + Math.round(meta.year) + " 年" }),
+      el("span", { text: "条件达成 · 资源已投入 · 工期结束" }),
+    );
+    eraBody.appendChild(metaRow);
+    const unlock = el("div", { cls: "v3-record-block is-decision" });
+    unlock.appendChild(el("span", { cls: "v3-record-kicker", text: "解锁 / UNLOCKS" }));
+    unlock.appendChild(el("b", { text: era.unlockSummary || "—" }));
+    eraBody.appendChild(unlock);
+    if (era.description) {
+      const story = el("div", { cls: "v3-record-block" });
+      story.appendChild(el("span", { cls: "v3-record-kicker", text: "时代叙事 / ERA STORY" }));
+      story.appendChild(el("p", { text: era.description }));
+      eraBody.appendChild(story);
+    }
+    if (era.requirements.length > 0) {
+      const next = el("div", { cls: "v3-record-block" });
+      next.appendChild(el("span", { cls: "v3-record-kicker", text: "下一时代门槛 / NEXT ERA" }));
+      const list = el("ul", { cls: "v3-record-list" });
+      for (const requirement of era.requirements) {
+        list.appendChild(el("li", {
+          text: requirement.label + " · " + Math.floor(requirement.current) + " / " + requirement.target + (requirement.unit || ""),
+        }));
+      }
+      next.appendChild(list);
+      eraBody.appendChild(next);
+    }
+    showOverlay(eraModal);
+    eraBody.scrollTop = 0;
+  }
+
+  function closeEraReport(): void {
+    hideOverlay(eraModal);
+  }
+  on(eraBackdrop, "click", closeEraReport);
+  on(eraClose, "click", closeEraReport);
+
   /* ---------------- cycle fall overlay（换代演出：第 N 轮文明 · 毁于「XX」） ---------------- */
   const fallModal = el("div", {
     cls: "v3-fall tri-hidden",
@@ -2124,6 +2190,14 @@ export function createGameV3(shell: GameShell): GameV3Handle {
         if (latest.causeTitle) playCycleFall(latest, view.meta);
         else openCycleReport(latest, view.meta);
       }
+    }
+
+    /* 时代晋升完成：时代值增加时弹出晋升报告（首次同步只记录基线）。 */
+    if (lastEraValue < 0) {
+      lastEraValue = view.civ.era.value;
+    } else if (view.civ.era.value > lastEraValue) {
+      lastEraValue = view.civ.era.value;
+      openEraReport(view.civ.era, view.meta);
     }
   }
 
