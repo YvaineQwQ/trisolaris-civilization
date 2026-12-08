@@ -884,13 +884,15 @@ body.tri-v3-body #app { background: #f4f4f2; }
 }
 
 
-/* v4: subpage internal content transitions (tabs / filters rebuild nodes) */
+/* v4: subpage internal content transitions (tabs / filters rebuild nodes)
+   v1.9.2: 只在弹窗入场期间播放。政治/建造等页面每回合会重建卡片，
+   若每次重建都跑一次 v3-tab-in（opacity 0 → 1），整块面板会反复“闪一下”。 */
 @keyframes v3-tab-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.tri-game.is-v3 .tri-modal-content :is(section, article, .tri-build-card, .tri-choice-card, .tri-save-slot, .tri-obs-step, .tri-pol-faction, .tri-log-row) {
+.tri-game.is-v3 .tri-modal-layer.is-entering .tri-modal-content :is(section, article, .tri-build-card, .tri-choice-card, .tri-save-slot, .tri-obs-step, .tri-pol-faction, .tri-log-row) {
   animation: v3-tab-in .22s ease both !important;
 }
 @media (prefers-reduced-motion: reduce) {
-  .tri-game.is-v3 .tri-modal-content :is(section, article, .tri-build-card, .tri-choice-card, .tri-save-slot, .tri-obs-step, .tri-pol-faction, .tri-log-row) {
+  .tri-game.is-v3 .tri-modal-layer.is-entering .tri-modal-content :is(section, article, .tri-build-card, .tri-choice-card, .tri-save-slot, .tri-obs-step, .tri-pol-faction, .tri-log-row) {
     animation: none !important;
   }
 }

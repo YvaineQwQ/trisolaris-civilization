@@ -10,3 +10,4 @@ dev-server.log
 .shots/
 dist-next/
 release/
+exports/
