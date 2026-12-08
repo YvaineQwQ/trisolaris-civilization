@@ -110,29 +110,33 @@ function autoPlay(game: Game, targetYears: number): void {
     if (s.buildings.queue.length < 2) {
       const order: string[] = [];
       if (foodNet < 90 || food < 950) order.push("farm1");
-      if (waterNet < 40 || water < 420) order.push("well1");
-      if (housing < 1.25) order.push("camp");
-      if (countOf("observatory") < 1 && minerals >= 110) order.push("observatory");
-      if (countOf("elderHall") < 2 && minerals >= 150) order.push("elderHall");
-      if (countOf("quarry1") < 3) order.push("quarry1");
-      if (!view.civ.era.canAdvance) {
-        if (countOf("farm1") < 6) order.push("farm1");
-        if (countOf("camp") < 5) order.push("camp");
-      }
-      if (s.civ.era >= 2) {
-        if (countOf("irrigatedFarm") < 4) order.push("irrigatedFarm");
-        if (countOf("townHouse") < 5) order.push("townHouse");
-        if (countOf("aqueduct") < 3) order.push("aqueduct");
-        if (countOf("mine") < 2) order.push("mine");
-        if (countOf("academy") < 1) order.push("academy");
-      }
-      if (s.civ.era >= 3) {
-        if (countOf("mechanizedFarm") < 5) order.push("mechanizedFarm");
-        if (countOf("housingDistrict") < 4) order.push("housingDistrict");
-        if (countOf("coalPlant") < 2) order.push("coalPlant");
-        if (countOf("steelMill") < 1) order.push("steelMill");
-        if (countOf("scienceAcademy") < 2) order.push("scienceAcademy");
-        if (countOf("bunker") < 1) order.push("bunker");
+      /* v1.9.4：断粮时只允许补农田——把矿花在住房/水井上会直接把自己饿死。 */
+      const starving = food < 700 && foodNet < 20;
+      if (!starving) {
+        if (waterNet < 40 || water < 420) order.push("well1");
+        if (housing < 1.25) order.push("camp");
+        if (countOf("observatory") < 1 && minerals >= 110) order.push("observatory");
+        if (countOf("elderHall") < 2 && minerals >= 150) order.push("elderHall");
+        if (countOf("quarry1") < 3) order.push("quarry1");
+        if (!view.civ.era.canAdvance) {
+          if (countOf("farm1") < 6) order.push("farm1");
+          if (countOf("camp") < 5) order.push("camp");
+        }
+        if (s.civ.era >= 2) {
+          if (countOf("irrigatedFarm") < 4) order.push("irrigatedFarm");
+          if (countOf("townHouse") < 5) order.push("townHouse");
+          if (countOf("aqueduct") < 3) order.push("aqueduct");
+          if (countOf("mine") < 2) order.push("mine");
+          if (countOf("academy") < 1) order.push("academy");
+        }
+        if (s.civ.era >= 3) {
+          if (countOf("mechanizedFarm") < 5) order.push("mechanizedFarm");
+          if (countOf("housingDistrict") < 4) order.push("housingDistrict");
+          if (countOf("coalPlant") < 2) order.push("coalPlant");
+          if (countOf("steelMill") < 1) order.push("steelMill");
+          if (countOf("scienceAcademy") < 2) order.push("scienceAcademy");
+          if (countOf("bunker") < 1) order.push("bunker");
+        }
       }
       for (const id of order) {
         if (canBuild(id)) { game.startBuilding(id); break; }
@@ -173,8 +177,8 @@ describe("progression (auto-player scenario, era system)", () => {
 
   it("produces observation trails and era-aware building views", () => {
     const game = makeGame("PROGRESS-ERA-2", "easy");
-    /* v1.9.2：工期与成本放大后，同一年数内观测产出变少，给自动玩家更多时间。 */
-    autoPlay(game, 70);
+    /* v1.9.4：工业产出再降一半，自动玩家需要更长时间才攒出观星台。 */
+    autoPlay(game, 110);
     const s = game.state;
     const view = game.view();
     const scene = game.scene();

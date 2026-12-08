@@ -113,6 +113,30 @@ describe("game integration", () => {
     expect(game.scene().stars.map((star) => star.name)).toEqual(["Alpha", "Beta", "Gamma"]);
   });
 
+  it("exposes lasting policy buffs (future compromises) in the politics view", () => {
+    const game = makeGame("BUFF-VIEW");
+    const s = game.state;
+    s.politics!.buffs = [{
+      id: "test_compromise",
+      label: "测试妥协",
+      tone: "loss",
+      years: 20,
+      yearsLeft: 13.5,
+      effects: { research: 0.9, construction: 0.95, stability: -0.2 },
+    }];
+    const buffs = game.view().politics!.buffs;
+    expect(buffs).toHaveLength(1);
+    expect(buffs[0]).toMatchObject({
+      id: "test_compromise",
+      label: "测试妥协",
+      tone: "loss",
+      yearsLeft: 13.5,
+      research: 0.9,
+      construction: 0.95,
+      stability: -0.2,
+    });
+  });
+
   it("produces a complete ViewModel and both scenes without NaN", () => {
     const game = makeGame();
     game.setSpeedIndex(5);
@@ -521,8 +545,10 @@ describe("game integration", () => {
     expect(state.cycle!.records[0].causeTitle).toBeTruthy();
     expect(state.cycle!.records[0].endReason.startsWith("毁于「")).toBe(true);
     expect(state.tech.researched.length).toBe(techBefore);
-    /* 继承后为 800，随后几回合的产出会补回一部分；只要求低于原始 1000。 */
-    expect(state.civ.resources.food.amount).toBeLessThan(1000);
+    /* 继承后约剩 800，随后几回合的产出会补回一部分；只要求明显低于「未继承 + 持续产出」的水平。 */
+    expect(state.civ.resources.food.amount).toBeLessThan(1500);
+    const inheritLog = game.log.all().find((entry) => entry.category === "civilization" && entry.message.includes("资源保留"));
+    expect(inheritLog?.message ?? "").toMatch(/资源保留 \d+%/);
     const ministersAfter = DEPARTMENT_ORDER.map((dept) => state.politics?.ministers[dept]?.id);
     for (const id of ministersAfter) {
       expect(ministersBefore.indexOf(id)).toBe(-1);

@@ -3705,6 +3705,23 @@ h1, h2, h3, h4, .tri-panel-title span, .tri-modal-title-text h2, .tri-menu-title
 .tri-pol-matrix-cell[data-tone="hostile"] .tri-pol-matrix-btn b { color: var(--danger-ink); }
 .tri-pol-matrix-cell.is-selected { outline: 2px solid var(--ink); outline-offset: -2px; }
 .tri-pol-historylist { display: flex; flex-direction: column; gap: 3px; }
+/* v1.9.4 长期政策 / 妥协 */
+.tri-pol-buffs { display: flex; flex-direction: column; gap: 2px; padding: 10px 0 4px; }
+.tri-pol-buff {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) 90px;
+  gap: 10px;
+  align-items: baseline;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--grey-2);
+  font-size: 9.5px;
+}
+.tri-pol-buffname { font-weight: 700; color: var(--ink); }
+.tri-pol-bufffx { color: var(--ink-2); font-family: var(--mono); font-size: 9px; }
+.tri-pol-buffyears { text-align: right; color: var(--muted); font-family: var(--mono); font-size: 8.5px; }
+.tri-pol-buff[data-tone="loss"] .tri-pol-buffname { color: var(--danger-ink); }
+.tri-pol-buff[data-tone="loss"] .tri-pol-bufffx { color: var(--danger-ink); }
+.tri-pol-buff[data-tone="gain"] .tri-pol-buffname { color: var(--ink); }
 .tri-pol-historyrow {
   display: grid;
   grid-template-columns: 160px 46px minmax(0, 1fr);

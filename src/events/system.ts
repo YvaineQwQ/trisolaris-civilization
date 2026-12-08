@@ -981,6 +981,12 @@ export function applyEventEffects(
     if (touched.length > 0) parts.push("余波：" + touched.slice(0, 2).join("、"));
   }
 
+  /* v1.9.4：把「拿未来换现在」的长期代价写进结算摘要，避免玩家只看到收益。 */
+  const buffCost = choice.politicsBuff;
+  if (buffCost) {
+    parts.push("长期代价：" + buffCost.label + "（" + buffCost.years + " 年）");
+  }
+
   const summary = parts.length > 0 ? parts.join(" · ") : "无直接数值影响，但世界记住了这次选择。";
   const severity =
     negativity >= 3 ? "critical" : negativity >= 1 ? "warning" : effects.flags && effects.flags.length > 0 ? "success" : "info";

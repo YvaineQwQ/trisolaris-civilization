@@ -21,6 +21,7 @@ import type {
   EventFollowUpDef,
   EventRequirement,
   GameEventDef,
+  PoliticsBuffSeed,
 } from "../core/types";
 
 /** 8 类事件的玩家可见名称。 */
@@ -90,7 +91,7 @@ function ch(
   description: string,
   outcome: string,
   effects: EventEffects,
-  extra: { risk?: string; requirements?: EventRequirement } = {},
+  extra: { risk?: string; requirements?: EventRequirement; politicsBuff?: PoliticsBuffSeed } = {},
 ): EventChoiceDef {
   return { id, label, description, outcome, effects, ...extra };
 }
@@ -137,7 +138,17 @@ export const EVENT_DEFS: GameEventDef[] = [
         populationPct: -0.02,
         stability: -3,
         influence: { harvest: 1.4, heat: 1.2 },
-      }, { risk: "高温下劳作会死人" }),
+      }, {
+        risk: "高温下劳作会死人；焦土多年长不出庄稼",
+        /* v1.9.4：拿眼前的口粮，换未来十几年的地力。 */
+        politicsBuff: {
+          id: "scorched_soil",
+          label: "土地龟裂",
+          tone: "loss",
+          years: 18,
+          effects: { construction: 0.92, stability: -0.1 },
+        },
+      }),
       ch("observe", "登台观测", "让观星者冒着灼伤记录日冕", "羊皮纸上留下三颗太阳的轨迹。灼伤的观测者说，他看清了某种周期。", {
         science: 350,
         populationPct: -0.008,
@@ -283,7 +294,16 @@ export const EVENT_DEFS: GameEventDef[] = [
         stability: -5,
         capital: -4,
         influence: { protest: 1.7, fear: 1.4 },
-      }, { risk: "民怨会累积" }),
+      }, {
+        risk: "民怨会累积，市场会长期萎缩",
+        politicsBuff: {
+          id: "market_curfew",
+          label: "市场戒严",
+          tone: "loss",
+          years: 20,
+          effects: { construction: 0.93, stability: -0.2 },
+        },
+      }),
       ch("audit", "彻查粮仓", "清点每一斗粮，揪出囤积者", "查出三名管理员私藏了十二车粮。粮食被重新分配，但人们对制度的信任像被虫蛀过的木头。", {
         capital: -3,
         stability: 2,
@@ -543,6 +563,15 @@ export const EVENT_DEFS: GameEventDef[] = [
         stability: 3,
         science: -150,
         influence: { tradition: 1.4, order: 1.2 },
+      }, {
+        risk: "知识出现断层，多年内研究变慢",
+        politicsBuff: {
+          id: "burnt_archives",
+          label: "知识断层",
+          tone: "loss",
+          years: 25,
+          effects: { research: 0.92 },
+        },
       }),
     ],
     followUps: [fu("sci_calculator_cult", 4, 2), fu("mys_impossible_ruin", 2, 3), fu("sci_breakthrough_flux", 3, 2)],
@@ -572,10 +601,19 @@ export const EVENT_DEFS: GameEventDef[] = [
         influence: { unity: 1.4, industry: 1.2 },
       }),
       ch("seal", "封锁矿井", "封死井口，把人力调去别的矿场", "矿场在第三天恢复了产量。井口插着十三根木桩，风穿过它们时会发出低低的呜咽。", {
-        resources: { minerals: 120 },
+        resources: { minerals: 160 },
         stability: -5,
         influence: { protest: 1.5, industry: 1.3 },
-      }, { risk: "民怨会累积" }),
+      }, {
+        risk: "民怨会累积，矿工长期怠工",
+        politicsBuff: {
+          id: "mine_fear",
+          label: "矿井恐惧",
+          tone: "loss",
+          years: 18,
+          effects: { construction: 0.92, stability: -0.2 },
+        },
+      }),
       ch("account", "追责矿主", "查办违规开采，把赔偿分给矿工家庭", "矿主被逐出城邦。赔偿金分到每户时，家属们没有道谢，只是把铜板一枚枚摆在死者名字前。", {
         capital: -4,
         stability: 3,
@@ -1683,9 +1721,18 @@ export const EVENT_DEFS: GameEventDef[] = [
         influence: { unity: 1.4, flood: 1.2 },
       }),
       ch("divert", "改道泄洪", "炸开南岸低地，把水引向无人的荒原", "洪水改道，下城保住了，南岸的荒地却变成一片沼泽。多年后，那里成了候鸟落脚的地方。", {
-        resources: { minerals: -80, food: 80 },
+        resources: { minerals: -80, food: 120 },
         stability: 2,
         influence: { flood: 1.4, migration: 1.2 },
+      }, {
+        risk: "南岸良田变沼泽，多年无法耕作",
+        politicsBuff: {
+          id: "south_marsh",
+          label: "南岸沼泽",
+          tone: "loss",
+          years: 20,
+          effects: { construction: 0.94 },
+        },
       }),
     ],
     followUps: [fu("ind_rail_line", 2, 2), fu("haz_plague", 3, 2), fu("env_green_rain", 2, 3)],
@@ -2079,9 +2126,19 @@ export const EVENT_DEFS: GameEventDef[] = [
     repeatable: false,
     choices: [
       ch("melt", "熔掉重铸", "全部化为原料，先解决眼前的短缺", "新犁头赶上了春耕，新水泵让两座枯井复活。那套失传的工艺，也随着炉火一起没了。", {
-        resources: { metals: 120, minerals: 80 },
+        resources: { metals: 160, minerals: 120 },
         stability: 3,
         influence: { industry: 1.4 },
+      }, {
+        risk: "失传工艺将永远无法复原",
+        /* v1.9.4：用未来的技术上限，换眼前的金属。 */
+        politicsBuff: {
+          id: "lost_craft",
+          label: "工艺断代",
+          tone: "loss",
+          years: 30,
+          effects: { research: 0.9 },
+        },
       }),
       ch("reverse", "逆向研究", "保留样品，组织工匠拆解推演", "工匠们复制出了第一个零件，精度只有原件一半。但这已经是文明自己的工艺了。", {
         science: 260,
@@ -2386,10 +2443,20 @@ export const EVENT_DEFS: GameEventDef[] = [
         influence: { cold: 1.4, fear: 1.2 },
       }, { risk: "会冻死劳力" }),
       ch("slaughter", "猎杀牲畜", "宰掉所有能宰的牲畜，保人", "牲栏空了，孩子喝上了肉汤。春天来临时，再没有一头能耕地的牛。", {
-        resources: { food: 120 },
+        resources: { food: 180 },
         populationPct: -0.004,
         stability: 1,
         influence: { famine: 1.3, cold: 1.2 },
+      }, {
+        risk: "失去畜力，多年内工程变慢",
+        /* v1.9.4：吃掉的是耕牛，也是未来十几年的建造速度。 */
+        politicsBuff: {
+          id: "no_draft_animals",
+          label: "畜力断绝",
+          tone: "loss",
+          years: 25,
+          effects: { construction: 0.85 },
+        },
       }),
     ],
     followUps: [fu("soc_underground_city", 3, 2), fu("ind_power_cut", 2, 2), fu("env_long_night", 2, 3)],
@@ -2478,17 +2545,17 @@ export const EVENT_DEFS: GameEventDef[] = [
  */
 export const EVENT_EFFECT_CAPS = {
   /** 人口变化占当前人口比例上限。 */
-  populationPct: 0.08,
+  populationPct: 0.1,
   /** 稳定度绝对变化上限。 */
-  stability: 12,
+  stability: 18,
   /** 政治资本绝对变化上限。 */
-  capital: 15,
+  capital: 20,
   /** 单种资源变化占其基础库存容量的比例上限。 */
-  resourcePct: 0.08,
+  resourcePct: 0.12,
   /** 部门关系单次变化上限。 */
-  relation: 25,
+  relation: 30,
   /** 灾害压力单次变化上限。 */
-  hazardStress: 20,
+  hazardStress: 28,
 } as const;
 
 /**

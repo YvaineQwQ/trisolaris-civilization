@@ -80,8 +80,12 @@ export const FOOD_PER_CAPITA_TURN = 0.45;
 export const WATER_PER_CAPITA_TURN = 0.28;
 /** 每人每回合基础能源消耗（MWh，不含温度调节）。 */
 export const ENERGY_PER_CAPITA_TURN = 0.1;
-/** 人口自给农业（小农 / 采集），抵消部分口粮需求。 */
-export const SUBSISTENCE_FOOD_PER_CAPITA = 0.12;
+/**
+ * 人口自给农业（小农 / 采集），抵消部分口粮需求。
+ * v1.9.4：0.12 → 0.14。工业产出收紧后，1 座住房就会带来人口增长，
+ * 若没有这几吨余量，玩家会在第 10 年就因「造了房子」直接饿死。
+ */
+export const SUBSISTENCE_FOOD_PER_CAPITA = 0.14;
 /** 人口自给取水（雨水 / 地下水）。 */
 export const SUBSISTENCE_WATER_PER_CAPITA = 0.12;
 /** 人口自给能源（人力 / 小型设备）。 */

@@ -39,6 +39,7 @@ import {
   BUILD_PRODUCTION_SCALE,
   BUILD_TIME_SCALE,
   BUILD_UPGRADE_TIME_SCALE,
+  BUILD_WATER_PRODUCTION_SCALE,
 } from "../core/balance";
 
 export interface BuildingDefEx extends BuildingDef {
@@ -90,7 +91,8 @@ export const BUILDING_DEFS: BuildingDefEx[] = [
     category: "basic",
     description: "刀耕火种的坡地与河滩田，靠天吃饭。产出的每一捧谷物都直接决定部落能否熬过下一个乱纪元。",
     icon: "wheat",
-    cost: { minerals: 80, food: 40 },
+    /* v1.9.4：只用矿物与劳力开垦，不再消耗粮食——否则断粮时连农田都造不出来，只能等死。 */
+    cost: { minerals: 80 },
     buildTurns: 2,
     maintenance: { water: 8 },
     workers: 24,
@@ -1132,12 +1134,11 @@ function scaleProduction(production: Partial<Record<ResourceId, number>>): Parti
   for (const id of Object.keys(production) as ResourceId[]) {
     const value = production[id] ?? 0;
     if (value === 0) continue;
-    // 食物是生存线，不压低（见 core/balance.ts 的说明）；其余资源保留最小 1 点产出。
-    if (id === "food") {
-      out[id] = value;
-      continue;
-    }
-    out[id] = value > 0 ? Math.max(1, Math.round(value * BUILD_PRODUCTION_SCALE)) : Math.round(value * BUILD_PRODUCTION_SCALE);
+    /* 食物是生存线不压低；水单独用更温和的倍率（见 core/balance.ts）。 */
+    const scale = id === "food"
+      ? 1
+      : id === "water" ? BUILD_WATER_PRODUCTION_SCALE : BUILD_PRODUCTION_SCALE;
+    out[id] = value > 0 ? Math.max(1, Math.round(value * scale)) : Math.round(value * scale);
   }
   return out;
 }

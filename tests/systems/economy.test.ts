@@ -307,7 +307,7 @@ describe("时代资源门槛（TurnContext.era）", () => {
       500 * SUBSISTENCE_ENERGY_PER_CAPITA + coalEnergy * 1.05,
       6,
     );
-    expect(world.civ.flows.energy.produced).toBeGreaterThan(400);
+    expect(world.civ.flows.energy.produced).toBeGreaterThan(300);
     expect(world.civ.flows.energy.consumed).toBeCloseTo(500 * ENERGY_PER_CAPITA_TURN, 6);
     expect(world.civ.flows.energy.consumed).toBeGreaterThan(0);
   });

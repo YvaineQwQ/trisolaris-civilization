@@ -677,8 +677,22 @@ export interface DepartmentPoliticalView {
   warning: string | null;
 }
 
-export interface FactionView {
-  id: FactionId;
+/** v1.9.4：长期政策效果（政治事件或「透支」类事件留下的持续修正）。 */
+export interface PoliticsBuffView {
+  id: string;
+  label: string;
+  tone: "gain" | "loss";
+  /** 剩余年数。 */
+  yearsLeft: number;
+  /** 每回合稳定度增减。 */
+  stability: number;
+  /** 科研速度乘数。 */
+  research: number;
+  /** 建造速度乘数。 */
+  construction: number;
+}
+
+export interface FactionView {  id: FactionId;
   name: string;
   short: string;
   description: string;
@@ -710,6 +724,8 @@ export interface PoliticsView {
   factions: FactionView[];
   relations: MinisterRelationView[];
   candidates: MinisterView[];
+  /** v1.9.4：事件带来的长期政策效果（可能是「拿未来换现在」的代价）。 */
+  buffs: PoliticsBuffView[];
   /** 政治对稳定度的每回合修正。 */
   stabilityImpact: number;
   stabilityImpactLabel: string;

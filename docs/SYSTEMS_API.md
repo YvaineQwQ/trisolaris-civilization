@@ -462,7 +462,8 @@ export function eraInfo(civ: CivilizationState, observatoryLevel: number, resear
 - 时代阈值来自 `core/constants.ERAS`（0 / 2 / 3 / 4 / 5）。
 - 双轨：天文台等级（主路径）或 科技总量（每 4 项 ≈ +1 时代）。
 - 已是第 5 时代时 `progress = 1`、`nextThreshold = 当前阈值`。
-- `resolveTurn` 在第 13 步自动推进 `civ.era` 并写 `report.eraChanged`。
+- `Game.startEraAdvance()` 校验条件与资源，扣费并写入 `civ.eraAdvance`；
+  `resolveTurn` 每回合递减 `turnsLeft`，归零时 `civ.era + 1` 并写 milestone 日志。
 
 ### 6.4 殖民地
 

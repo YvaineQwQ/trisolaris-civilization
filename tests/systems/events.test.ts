@@ -660,6 +660,21 @@ describe("概率与事件链机制", () => {
     expect(bad.join("\n")).toBe("");
   });
 
+  it("透支类选项：拿到资源的同时留下长期减益，并在结算摘要中标注", () => {
+    const state = createEventState("TRADEOFF");
+    const ctx = makeCtx({ era: 3, politics: makePolitics(40) });
+    const def = getEventDef("sci_lost_archives")!;
+    state.pending = [{ defId: def.id, triggerTurn: 0, triggerYear: 0, context: "测试" }];
+    const result = resolveEventChoice(state, "burn", ctx);
+    expect(result.ok).toBe(true);
+    const buff = (ctx.politics!.buffs ?? []).find((item) => item.id === "burnt_archives");
+    expect(buff).toBeTruthy();
+    expect(buff!.tone).toBe("loss");
+    expect(buff!.yearsLeft).toBe(25);
+    expect(buff!.effects.research ?? 1).toBeLessThan(1);
+    expect(result.effectsSummary).toContain("长期代价");
+  });
+
   it("flags：选择写入/移除世界标记，requirements 能立即读到", () => {
     const state = createEventState("FLAGS");
     const ctx = makeCtx({ era: 2 });

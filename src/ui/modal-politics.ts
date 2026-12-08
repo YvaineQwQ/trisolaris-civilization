@@ -122,7 +122,8 @@ export function buildPoliticsModal(shell: GameShell, _close: () => void): ModalI
     const factions = politics.factions.map((faction) => faction.id + ":" + Math.round(faction.influence) + ":" + Math.round(faction.satisfaction)).join("|");
     const candidates = politics.candidates.map((candidate) => candidate.id).join(",");
     const relations = politics.relations.map((relation) => relation.a + relation.b + Math.round(relation.score)).join(",");
-    return [Math.round(politics.capital), politics.tone, depts, factions, candidates, relations, politics.history.length, politics.actions.canSummit].join("#");
+    const buffs = politics.buffs.map((buff) => buff.id + ":" + Math.round(buff.yearsLeft)).join(",");
+    return [Math.round(politics.capital), politics.tone, depts, factions, candidates, relations, buffs, politics.history.length, politics.actions.canSummit].join("#");
   }
 
   function render(force = false): void {
@@ -144,6 +145,7 @@ export function buildPoliticsModal(shell: GameShell, _close: () => void): ModalI
     signature = nextSignature;
     clear(body);
     body.appendChild(renderTop(politics));
+    body.appendChild(renderBuffs(politics));
     body.appendChild(renderDepartments(politics));
     body.appendChild(renderLower(politics));
     body.appendChild(renderRelations(politics));
@@ -184,6 +186,34 @@ export function buildPoliticsModal(shell: GameShell, _close: () => void): ModalI
     );
     append(top, capBox, metaBox, summitBox);
     return top;
+  }
+
+  /** v1.9.4：长期政策 / 妥协清单——让「拿资源换未来」的代价可见。 */
+  function renderBuffs(politics: PoliticsView): HTMLElement {
+    const box = el("div", { cls: "tri-pol-buffs" });
+    if (politics.buffs.length === 0) {
+      box.classList.add("tri-hidden");
+      return box;
+    }
+    const head = el("div", { cls: "tri-pol-sectionhead" });
+    head.appendChild(el("span", { cls: "tri-pol-kicker", text: "// LEGACY POLICIES" }));
+    head.appendChild(el("span", { cls: "tri-pol-sectiontitle", text: "长期政策 / 妥协" }));
+    head.appendChild(el("span", { cls: "tri-pol-sectionhint", text: "事件留下的持续修正" }));
+    box.appendChild(head);
+    for (const buff of politics.buffs) {
+      const row = el("div", { cls: "tri-pol-buff", attrs: { "data-tone": buff.tone } });
+      row.appendChild(el("span", { cls: "tri-pol-buffname", text: buff.label }));
+      const parts: string[] = [];
+      if (buff.stability !== 0) {
+        parts.push("稳定度 " + (buff.stability > 0 ? "+" : "") + buff.stability.toFixed(1) + "/回合");
+      }
+      if (buff.research !== 1) parts.push("科研 ×" + buff.research.toFixed(2));
+      if (buff.construction !== 1) parts.push("建造 ×" + buff.construction.toFixed(2));
+      row.appendChild(el("span", { cls: "tri-pol-bufffx", text: parts.join(" · ") || "无数值修正" }));
+      row.appendChild(el("span", { cls: "tri-pol-buffyears", text: "剩余 " + buff.yearsLeft.toFixed(1) + " 年" }));
+      box.appendChild(row);
+    }
+    return box;
   }
 
   function renderDepartments(politics: PoliticsView): HTMLElement {

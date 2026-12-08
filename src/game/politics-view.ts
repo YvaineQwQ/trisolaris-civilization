@@ -122,6 +122,17 @@ export function politicsView(state: PoliticsState | undefined, turn: number): Po
   const availability = politicsActionAvailability(state, turn);
   const summary = politicsSummary(state);
   const stabilityImpact = politicsStabilityImpact(state);
+  const buffs = (state.buffs ?? [])
+    .map((buff) => ({
+      id: buff.id,
+      label: buff.label,
+      tone: buff.tone,
+      yearsLeft: Math.max(0, Math.round(buff.yearsLeft * 10) / 10),
+      stability: buff.effects?.stability ?? 0,
+      research: buff.effects?.research ?? 1,
+      construction: buff.effects?.construction ?? 1,
+    }))
+    .sort((a, b) => a.yearsLeft - b.yearsLeft);
   return {
     capital: Math.round(state.capital * 10) / 10,
     capitalRate: Math.round((state.capitalRate ?? modifiers.capitalRate) * 10) / 10,
@@ -129,6 +140,7 @@ export function politicsView(state: PoliticsState | undefined, turn: number): Po
     factions,
     relations,
     candidates: (state.candidates ?? []).map(ministerView),
+    buffs,
     stabilityImpact: Math.round(stabilityImpact * 100) / 100,
     stabilityImpactLabel: politicsStabilityImpactLabel(stabilityImpact),
     actions: {
