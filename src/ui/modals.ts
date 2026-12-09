@@ -24,7 +24,7 @@ const TITLES: Record<ModalKind, { title: string; icon: string; hint: string }> =
   saves: { title: "存档终端", icon: "save", hint: "存档保存在浏览器本地" },
   settings: { title: "设置", icon: "settings", hint: "显示选项立即生效" },
   help: { title: "帮助与科学假设", icon: "help", hint: "操作说明 · 模型边界" },
-  politics: { title: "政治终端", icon: "system", hint: "六部门 · 派系 · 关系网 · 政治资本" },
+  politics: { title: "政治终端", icon: "system", hint: "部门 · 派系 · 关系网 · 政治资本" },
   event: { title: "纪元事件档案", icon: "book", hint: "抉择会写入文明史，并影响后续事件概率" },
   eventResult: { title: "事件结算报告", icon: "book", hint: "30 秒延迟结算 · 实际收益与减益" },
 };

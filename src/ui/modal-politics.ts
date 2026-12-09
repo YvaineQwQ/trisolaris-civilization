@@ -219,10 +219,11 @@ export function buildPoliticsModal(shell: GameShell, _close: () => void): ModalI
   function renderDepartments(politics: PoliticsView): HTMLElement {
     const wrap = el("div", { cls: "tri-pol-sectiondepts" });
     const head = el("div", { cls: "tri-pol-sectionhead" });
-    head.appendChild(el("span", { cls: "tri-pol-kicker", text: "// SIX DEPARTMENTS" }));
-    head.appendChild(el("span", { cls: "tri-pol-sectiontitle", text: "六部门内阁" }));
-    const staffed = politics.departments.filter((department) => department.minister != null).length;
-    head.appendChild(el("span", { cls: "tri-pol-sectionhint", text: "在任 " + staffed + " / " + politics.departments.length + " · 罢免 " + politics.actions.dismissCost }));
+    head.appendChild(el("span", { cls: "tri-pol-kicker", text: "// DEPARTMENTS" }));
+    head.appendChild(el("span", { cls: "tri-pol-sectiontitle", text: "部门内阁" }));
+    const active = politics.departments.filter((department) => department.unlocked);
+    const staffed = active.filter((department) => department.minister != null).length;
+    head.appendChild(el("span", { cls: "tri-pol-sectionhint", text: "在任 " + staffed + " / " + active.length + " · 罢免 " + politics.actions.dismissCost }));
     wrap.appendChild(head);
     const grid = el("div", { cls: "tri-pol-depts" });
     for (const department of politics.departments) grid.appendChild(renderDepartment(department, politics));
@@ -232,16 +233,25 @@ export function buildPoliticsModal(shell: GameShell, _close: () => void): ModalI
 
   function renderDepartment(department: DepartmentPoliticalView, politics: PoliticsView): HTMLElement {
     const card = el("article", { cls: "tri-pol-dept", attrs: { "data-dept": department.id, "data-warn": department.warning ? "1" : "0" } });
+    if (!department.unlocked) card.classList.add("is-locked");
     const head = el("header", { cls: "tri-pol-depthead" });
     const iconWrap = el("span", { cls: "tri-pol-depticon" });
     iconWrap.appendChild(icon(department.icon || "system", 16));
     const titleWrap = el("div", { cls: "tri-pol-depttitle" });
     titleWrap.appendChild(el("span", { cls: "tri-pol-deptname", text: department.name }));
     titleWrap.appendChild(el("span", { cls: "tri-pol-deptshort", text: department.short + " · " + department.description }));
-    const eff = el("span", { cls: "tri-pol-eff", text: "效率 " + pct(department.efficiency, 0) });
-    eff.dataset.tone = department.efficiency >= 1 ? "good" : "bad";
+    const eff = el("span", { cls: "tri-pol-eff", text: department.unlocked ? "效率 " + pct(department.efficiency, 0) : "E" + department.unlockEra + " 解锁" });
+    eff.dataset.tone = department.unlocked && department.efficiency >= 1 ? "good" : "bad";
     append(head, iconWrap, titleWrap, eff);
     card.appendChild(head);
+
+    if (!department.unlocked) {
+      const locked = el("div", { cls: "tri-pol-vacant tri-pol-locked" });
+      locked.appendChild(icon("lock", 14));
+      locked.appendChild(el("span", { text: "该机构尚未设立 · 第 " + department.unlockEra + " 时代解锁，解锁后可任命部长。" }));
+      card.appendChild(locked);
+      return card;
+    }
 
     const minister = department.minister;
     if (minister) {
@@ -437,12 +447,14 @@ export function buildPoliticsModal(shell: GameShell, _close: () => void): ModalI
     const table = el("div", { cls: "tri-pol-matrix" });
     const corner = el("div", { cls: "tri-pol-matrix-corner", text: "部门" });
     table.appendChild(corner);
-    for (const department of politics.departments) {
+    /* v1.9.5：只展示当前时代已设立的部门，未设立的机构等解锁后再进矩阵。 */
+    const matrixDepartments = politics.departments.filter((department) => department.unlocked);
+    for (const department of matrixDepartments) {
       table.appendChild(el("div", { cls: "tri-pol-matrix-head", text: department.short, attrs: { title: department.name } }));
     }
-    for (const rowDept of politics.departments) {
+    for (const rowDept of matrixDepartments) {
       table.appendChild(el("div", { cls: "tri-pol-matrix-rowhead", text: rowDept.short, attrs: { title: rowDept.name } }));
-      for (const colDept of politics.departments) {
+      for (const colDept of matrixDepartments) {
         const cell = el("div", { cls: "tri-pol-matrix-cell" });
         if (rowDept.id === colDept.id) {
           cell.classList.add("is-self");

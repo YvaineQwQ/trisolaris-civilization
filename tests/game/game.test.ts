@@ -345,11 +345,12 @@ describe("game integration", () => {
     expect(view.politics?.relations.length).toBeGreaterThan(0);
     s.politics!.capital = 120;
 
-    // dismiss the science minister, then appoint a candidate for that department
-    game.actions.dismissMinister("science");
-    expect(s.politics!.ministers.science).toBeNull();
+    /* v1.9.5：E1 只有长老议事 / 粮储 / 守望 / 观星者四个机构，科学部门尚未设立。 */
+    const targetDepartment = "agriculture";
+    game.actions.dismissMinister(targetDepartment);
+    expect(s.politics!.ministers[targetDepartment]).toBeNull();
     expect(game.view().politics!.capital).toBeLessThan(120);
-    const candidate = s.politics!.candidates.find((c) => c.department === "science") ?? s.politics!.candidates[0];
+    const candidate = s.politics!.candidates.find((c) => c.department === targetDepartment) ?? s.politics!.candidates[0];
     expect(candidate).toBeTruthy();
     game.actions.appointMinister(candidate!.id);
     expect(s.politics!.ministers[candidate!.department]).toBeTruthy();
@@ -533,7 +534,10 @@ describe("game integration", () => {
     state.cycle = { index: 1, startedYear: 0, targetYears: 1, records: [] };
     state.civ.resources.food.amount = 1000;
     const techBefore = state.tech.researched.length;
-    const ministersBefore = DEPARTMENT_ORDER.map((dept) => state.politics?.ministers[dept]?.id);
+    /* v1.9.5：E1 只有四部门在任，换届只更换「已设立」的部门。 */
+    const ministersBefore = DEPARTMENT_ORDER
+      .map((dept) => state.politics?.ministers[dept]?.id)
+      .filter((id): id is string => Boolean(id));
 
     for (let i = 0; i < 4; i += 1) game.advanceTurn();
 
@@ -549,7 +553,10 @@ describe("game integration", () => {
     expect(state.civ.resources.food.amount).toBeLessThan(1500);
     const inheritLog = game.log.all().find((entry) => entry.category === "civilization" && entry.message.includes("资源保留"));
     expect(inheritLog?.message ?? "").toMatch(/资源保留 \d+%/);
-    const ministersAfter = DEPARTMENT_ORDER.map((dept) => state.politics?.ministers[dept]?.id);
+    const ministersAfter = DEPARTMENT_ORDER
+      .map((dept) => state.politics?.ministers[dept]?.id)
+      .filter((id): id is string => Boolean(id));
+    expect(ministersAfter.length).toBe(ministersBefore.length);
     for (const id of ministersAfter) {
       expect(ministersBefore.indexOf(id)).toBe(-1);
       expect(id).toBeTruthy();

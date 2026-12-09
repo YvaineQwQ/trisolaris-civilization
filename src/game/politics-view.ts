@@ -14,7 +14,7 @@ import type {
   MinisterView, PoliticsView,
 } from "./viewTypes";
 
-function ministerView(m: MinisterState): MinisterView {
+function ministerView(m: MinisterState, era: number): MinisterView {
   const traits: MinisterTraitView[] = (m.traits ?? []).map((id) => {
     const def = MINISTER_TRAIT_MAP[id];
     return {
@@ -28,7 +28,7 @@ function ministerView(m: MinisterState): MinisterView {
     id: m.id,
     name: m.name,
     department: m.department,
-    departmentName: departmentName(m.department),
+    departmentName: departmentName(m.department, era),
     factions: (m.factions ?? []).map((id) => ({ id, name: factionName(id), color: factionDef(id)?.color ?? "#888888" })),
     competence: Math.round(m.competence),
     loyalty: Math.round(m.loyalty),
@@ -37,7 +37,7 @@ function ministerView(m: MinisterState): MinisterView {
     age: Math.round(m.age),
     traits,
     portraitSeed: m.portraitSeed,
-    summary: ministerSummary(m),
+    summary: ministerSummary(m, era),
     appointedYear: m.appointedYear,
   };
 }
@@ -59,12 +59,13 @@ function satisfactionLabel(v: number): string {
 
 export function politicsView(state: PoliticsState | undefined, turn: number): PoliticsView | undefined {
   if (!state) return undefined;
+  const era = Math.max(1, Math.floor(Number.isFinite(state.era) ? (state.era as number) : 1));
   const modifiers = departmentModifiers(state);
   const ministerViews = new Map<string, MinisterView>();
   const departments: DepartmentPoliticalView[] = DEPARTMENT_ORDER.map((id) => {
     const detail = modifiers.departments.find((d) => d.id === id);
     const minister = state.ministers[id] ?? null;
-    const view = minister ? ministerView(minister) : null;
+    const view = minister ? ministerView(minister, era) : null;
     if (view) ministerViews.set(view.id, view);
     return {
       id,
@@ -72,6 +73,8 @@ export function politicsView(state: PoliticsState | undefined, turn: number): Po
       short: detail?.short ?? id,
       icon: detail?.icon ?? "dept",
       description: detail?.description ?? "",
+      unlocked: detail?.unlocked ?? true,
+      unlockEra: detail?.unlockEra ?? 1,
       minister: view,
       modifiers: detail?.modifiers ?? [],
       efficiency: detail?.efficiency ?? 0.7,
@@ -139,7 +142,7 @@ export function politicsView(state: PoliticsState | undefined, turn: number): Po
     departments,
     factions,
     relations,
-    candidates: (state.candidates ?? []).map(ministerView),
+    candidates: (state.candidates ?? []).map((candidate) => ministerView(candidate, era)),
     buffs,
     stabilityImpact: Math.round(stabilityImpact * 100) / 100,
     stabilityImpactLabel: politicsStabilityImpactLabel(stabilityImpact),

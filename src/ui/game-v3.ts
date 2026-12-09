@@ -1626,7 +1626,7 @@ export function createGameV3(shell: GameShell): GameV3Handle {
     inherit.appendChild(el("span", { cls: "v3-record-kicker", text: "继承 / INHERITANCE" }));
     inherit.appendChild(el("b", {
       text: "资源保留 " + Math.round(inheritRatioForGrade(record.grade) * 100)
-        + "% · 科技档案完整继承 · 六部门部长全部更换",
+        + "% · 科技档案完整继承 · 已设立的部门部长全部更换",
     }));
     cycleBody.appendChild(inherit);
     const next = el("div", { cls: "v3-record-block" });
@@ -1789,7 +1789,7 @@ export function createGameV3(shell: GameShell): GameV3Handle {
     setText(fallGrade, "评级 " + (record.grade ?? "—") + " · " + (record.points ?? 0) + " 分");
     setText(fallNextTitle, "第 " + meta.cycleIndex + " 轮文明");
     const ratio = Math.round(inheritRatioForGrade(record.grade) * 100);
-    setText(fallNextMeta, "资源继承 " + ratio + "% · 科技完整保留 · 六部门部长全部更换");
+    setText(fallNextMeta, "资源继承 " + ratio + "% · 科技完整保留 · 已设立的部门部长全部更换");
     /* 毁灭原因分类决定长刻度/竖条/评级的颜色。 */
     fallModal.style.setProperty("--ring-accent", "var(" + causeAccentVar(record.causeCategory) + ")");
   }

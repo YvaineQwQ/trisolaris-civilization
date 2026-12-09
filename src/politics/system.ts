@@ -39,11 +39,15 @@ import {
   POLITICS_CONFIG,
   POLITICS_FLAVOR,
   departmentName,
+  departmentTextForEra,
+  departmentUnlockEra,
+  departmentsForEra,
   factionName,
   factionSatisfactionLabel,
   factionShort,
   fillTemplate,
   isDepartmentId,
+  isDepartmentUnlocked,
   isFactionId,
   relationLabel,
   type PoliticsLogKind,
@@ -114,13 +118,18 @@ export interface DepartmentModifierEntry {
 
 export interface DepartmentPoliticsDetail {
   id: DepartmentId;
+  /** 当前时代的机构名（E1 没有「科学院」，只有学园/观星者）。 */
   name: string;
   short: string;
   icon: string;
   description: string;
+  /** 该部门在当前时代是否已经设立。 */
+  unlocked: boolean;
+  /** 首次设立的时代。 */
+  unlockEra: number;
   ministerId: string | null;
   ministerName: string | null;
-  /** 部门效率 0.7..1.3（空缺 = 0.7）。 */
+  /** 部门效率 0.7..1.3（空缺 = 0.7；未设立按 1.0 中性）。 */
   efficiency: number;
   efficiencyLabel: string;
   warning: string | null;
@@ -256,15 +265,20 @@ function sanitizeMinister(raw: unknown, department: DepartmentId): MinisterState
  * 把任意（可能来自旧存档 / 事件系统 / 测试手工构造的）政治状态修正为合法状态。
  * 幂等：重复调用不会改变结果；所有字段 clamp 且有限。
  */
-export function sanitizePoliticsState(state: PoliticsState): PoliticsState {
+export function sanitizePoliticsState(state: PoliticsState, era?: number | null): PoliticsState {
   if (!state || typeof state !== "object") {
-    return createPoliticsState("SANITIZE-FALLBACK");
+    return createPoliticsState("SANITIZE-FALLBACK", era ?? 1);
   }
+  const resolvedEra = Math.max(1, Math.floor(Number.isFinite(era) ? (era as number) : Number.isFinite(state.era) ? (state.era as number) : 1));
+  state.era = resolvedEra;
 
   const rawMinisters = (state.ministers || {}) as Record<string, unknown>;
   const ministers = {} as Record<DepartmentId, MinisterState | null>;
   for (const dept of DEPARTMENT_ORDER) {
-    const m = sanitizeMinister(rawMinisters[dept], dept);
+    /* 未设立的部门：即使旧存档带着部长，也按缺席处理。 */
+    const m = isDepartmentUnlocked(resolvedEra, dept)
+      ? sanitizeMinister(rawMinisters[dept], dept)
+      : null;
     ministers[dept] = m;
   }
   state.ministers = ministers;
@@ -275,6 +289,7 @@ export function sanitizePoliticsState(state: PoliticsState): PoliticsState {
   for (const raw of rawCandidates) {
     const dept = (raw as Partial<MinisterState> | null)?.department;
     if (!isDepartmentId(dept)) continue;
+    if (!isDepartmentUnlocked(resolvedEra, dept)) continue;
     const m = sanitizeMinister(raw, dept);
     if (!m || seenIds.has(m.id)) continue;
     seenIds.add(m.id);
@@ -574,8 +589,12 @@ export function servingMinisters(state: PoliticsState): MinisterState[] {
 
 /** 空缺部门列表。 */
 export function vacantDepartments(state: PoliticsState): DepartmentId[] {
+  const era = state.era ?? 1;
   const out: DepartmentId[] = [];
-  for (const dept of DEPARTMENT_ORDER) if (!state.ministers[dept]) out.push(dept);
+  for (const dept of DEPARTMENT_ORDER) {
+    if (!isDepartmentUnlocked(era, dept)) continue;
+    if (!state.ministers[dept]) out.push(dept);
+  }
   return out;
 }
 
@@ -621,9 +640,10 @@ export function generateCandidate(
 }
 
 function randomCandidateDepartment(state: PoliticsState, rng: PoliticsRng): DepartmentId {
+  const available = departmentsForEra(state.era ?? 1);
   const vacant = vacantDepartments(state);
   if (vacant.length > 0 && rng.bool(0.65)) return rng.pick(vacant);
-  return rng.pick(DEPARTMENT_ORDER);
+  return rng.pick(available);
 }
 
 /**
@@ -632,7 +652,7 @@ function randomCandidateDepartment(state: PoliticsState, rng: PoliticsRng): Depa
  */
 export function ensureCandidateCoverage(state: PoliticsState, rng: PoliticsRng): boolean {
   let changed = false;
-  for (const dept of DEPARTMENT_ORDER) {
+  for (const dept of departmentsForEra(state.era ?? 1)) {
     if (state.ministers[dept]) continue;
     if (state.candidates.some((c) => c.department === dept)) continue;
     let candidate = generateCandidate(state, rng, dept);
@@ -692,13 +712,20 @@ export function refreshCandidates(state: PoliticsState, year: number, turn: numb
  * ------------------------------------------------------------------ */
 
 /** 初始政治状态：6 名部长、5 名候选人、五派影响力合计 100、关系网、资本 20..30。 */
-export function createPoliticsState(seed: string | number = "TRISOLARIS-2187"): PoliticsState {
+export function createPoliticsState(seed: string | number = "TRISOLARIS-2187", era = 1): PoliticsState {
   const rng = new PoliticsRng(seed);
   const usedNames = new Set<string>();
   let nextId = 1;
+  const resolvedEra = Math.max(1, Math.floor(Number.isFinite(era) ? era : 1));
+  const activeDepartments = departmentsForEra(resolvedEra);
 
   const ministers = {} as Record<DepartmentId, MinisterState | null>;
   for (const dept of DEPARTMENT_ORDER) {
+    /* v1.9.5：未设立的部门不生成部长，等时代解锁后由候选机制补位。 */
+    if (activeDepartments.indexOf(dept) < 0) {
+      ministers[dept] = null;
+      continue;
+    }
     const minister = generateMinister(rng, nextId, dept, usedNames);
     nextId++;
     minister.appointedYear = 0;
@@ -732,7 +759,7 @@ export function createPoliticsState(seed: string | number = "TRISOLARIS-2187"): 
 
   const candidates: MinisterState[] = [];
   for (let i = 0; i < POLITICS_CONFIG.initialCandidateCount; i++) {
-    const dept = rng.pick(DEPARTMENT_ORDER);
+    const dept = rng.pick(activeDepartments);
     const candidate = generateMinister(rng, nextId, dept, usedNames);
     nextId++;
     candidate.appointedYear = 0;
@@ -750,6 +777,8 @@ export function createPoliticsState(seed: string | number = "TRISOLARIS-2187"): 
     lastSummitTurn: -999,
     history: [],
     nextHistoryId: 1,
+    buffs: [],
+    era: resolvedEra,
   };
 
   renormalizeInfluence(state);
@@ -911,9 +940,10 @@ function computeEfficiency(state: PoliticsState, department: DepartmentId): Effi
   return { department, minister, competence, base, network, factionSupport, traitBonus, efficiency };
 }
 
-/** 单部门效率（0.7..1.3；空缺固定 0.7）。供 view / lead 直接读取。 */
+/** 单部门效率（0.7..1.3；空缺固定 0.7；尚未设立的部门按 1.0 中性）。 */
 export function departmentEfficiency(state: PoliticsState, department: DepartmentId): number {
   if (!isDepartmentId(department)) return POLITICS_CONFIG.efficiencyMin;
+  if (!isDepartmentUnlocked(state.era ?? 1, department)) return 1;
   return computeEfficiency(state, department).efficiency;
 }
 
@@ -1147,18 +1177,43 @@ function departmentModifierEntries(
  * 与 viewTypes.ts 的 PoliticsView 字段一一对应，lead 可直接映射。
  */
 export function departmentModifiers(state: PoliticsState): PoliticsModifiers {
+  const era = Math.max(1, Math.floor(Number.isFinite(state.era) ? (state.era as number) : 1));
   const stabilityDelta = politicsStabilityImpact(state);
   const departments: DepartmentPoliticsDetail[] = [];
+  const multiplierOf = (id: DepartmentId): number =>
+    isDepartmentUnlocked(era, id) ? computeEfficiency(state, id).efficiency : 1;
   for (const id of DEPARTMENT_ORDER) {
     const def = DEPARTMENT_DEFS[id];
+    const text = departmentTextForEra(id, era);
+    const unlocked = isDepartmentUnlocked(era, id);
+    if (!unlocked) {
+      departments.push({
+        id,
+        name: text.name,
+        short: text.short,
+        icon: def.icon,
+        description: text.description,
+        unlocked: false,
+        unlockEra: departmentUnlockEra(id),
+        ministerId: null,
+        ministerName: null,
+        efficiency: 1,
+        efficiencyLabel: "未设立",
+        warning: null,
+        modifiers: [],
+      });
+      continue;
+    }
     const breakdown = computeEfficiency(state, id);
     const minister = breakdown.minister;
     departments.push({
       id,
-      name: def.name,
-      short: def.short,
+      name: text.name,
+      short: text.short,
       icon: def.icon,
-      description: def.description,
+      description: text.description,
+      unlocked: true,
+      unlockEra: departmentUnlockEra(id),
       ministerId: minister ? minister.id : null,
       ministerName: minister ? minister.name : null,
       efficiency: breakdown.efficiency,
@@ -1172,11 +1227,11 @@ export function departmentModifiers(state: PoliticsState): PoliticsModifiers {
     stabilityDelta,
     stabilityImpactLabel: politicsStabilityImpactLabel(stabilityDelta),
     capitalRate: computeCapitalRate(state),
-    researchMultiplier: computeEfficiency(state, "science").efficiency,
-    industryMultiplier: computeEfficiency(state, "industry").efficiency,
-    agricultureMultiplier: computeEfficiency(state, "agriculture").efficiency,
-    observationMultiplier: computeEfficiency(state, "observation").efficiency,
-    defenseMultiplier: computeEfficiency(state, "defense").efficiency,
+    researchMultiplier: multiplierOf("science"),
+    industryMultiplier: multiplierOf("industry"),
+    agricultureMultiplier: multiplierOf("agriculture"),
+    observationMultiplier: multiplierOf("observation"),
+    defenseMultiplier: multiplierOf("defense"),
   };
 }
 
@@ -1213,9 +1268,9 @@ function ambitionPhrase(ambition: number): string {
 }
 
 /** 一句话中文人物画像（供 MinisterView.summary）。非法字段也能安全降级。 */
-export function ministerSummary(minister: MinisterState): string {
+export function ministerSummary(minister: MinisterState, era?: number | null): string {
   if (!minister || typeof minister !== "object") return "档案缺失的部长，履历已无从查证。";
-  const dept = departmentName(minister.department);
+  const dept = departmentName(minister.department, era);
   const factionIds = factionsOf(minister);
   const factions = factionIds.length > 0 ? factionIds.map((id) => factionName(id)).join("、") : "无派系";
   const competence = clampInt(minister.competence, 1, 10, 5);
@@ -1260,7 +1315,7 @@ export function politicsSummary(state: PoliticsState): PoliticsSummary {
 
   let text = "";
   if (tone === "stable") {
-    text = "内阁运转平稳，六部公文按序流转；议会只在预算数字上争执。";
+    text = "内阁运转平稳，公文按序流转；议会只在预算数字上争执。";
   } else if (tone === "tense") {
     text = "议事厅里礼貌而尖锐：红笔划过的条款越来越多，妥协越来越少。";
   } else if (tone === "fragile") {
@@ -1278,8 +1333,9 @@ export function politicsSummary(state: PoliticsState): PoliticsSummary {
     text +=
       factionName(topFaction) + "的影响力已达 " + topInfluence.toFixed(0) + "，越过制衡线。";
   }
-  if (serving < DEPARTMENT_ORDER.length) {
-    text += "目前有 " + (DEPARTMENT_ORDER.length - serving) + " 个部门空缺。";
+  const activeCount = departmentsForEra(state.era ?? 1).length;
+  if (serving < activeCount) {
+    text += "目前有 " + (activeCount - serving) + " 个部门空缺。";
   }
   return { text, tone };
 }
@@ -1313,6 +1369,12 @@ export function canAppoint(state: PoliticsState, candidateId: string): { ok: boo
   if (!candidate) return { ok: false, reason: "候选人不存在或已离开名册。" };
   if (!isDepartmentId(candidate.department)) {
     return { ok: false, reason: "候选人的部门归属无效。" };
+  }
+  if (!isDepartmentUnlocked(state.era ?? 1, candidate.department)) {
+    return {
+      ok: false,
+      reason: "该部门尚未设立（第 " + departmentUnlockEra(candidate.department) + " 时代解锁）。",
+    };
   }
   if (state.ministers[candidate.department]) {
     return { ok: false, reason: "该部门已有在任部长，需先罢免才能改任。" };
@@ -1400,7 +1462,12 @@ export function replaceAllMinisters(state: PoliticsState, year: number, turn: nu
 
   const ministers = {} as Record<DepartmentId, MinisterState | null>;
   const fresh: MinisterState[] = [];
+  const activeDepartments = departmentsForEra(state.era ?? 1);
   for (const dept of DEPARTMENT_ORDER) {
+    if (activeDepartments.indexOf(dept) < 0) {
+      ministers[dept] = null;
+      continue;
+    }
     const id = Math.max(1, clampInt(state.nextId, 1, Number.MAX_SAFE_INTEGER, 1));
     state.nextId = id + 1;
     const minister = generateMinister(rng, id, dept, used);
@@ -1421,7 +1488,7 @@ export function replaceAllMinisters(state: PoliticsState, year: number, turn: nu
   /* 候选池同样换血：旧候选人属于上一代文明，全部作废。 */
   state.candidates = [];
   for (let i = 0; i < POLITICS_CONFIG.initialCandidateCount; i += 1) {
-    const dept = rng.pick(DEPARTMENT_ORDER);
+    const dept = rng.pick(activeDepartments);
     const id = Math.max(1, clampInt(state.nextId, 1, Number.MAX_SAFE_INTEGER, 1));
     state.nextId = id + 1;
     const candidate = generateMinister(rng, id, dept, used);
@@ -1436,7 +1503,7 @@ export function replaceAllMinisters(state: PoliticsState, year: number, turn: nu
     state,
     {
       kind: "appoint",
-      message: "文明换代：六部门部长全部更换，新内阁接手纪元存续理事会。",
+      message: "文明换代：已设立的部门部长全部更换，新内阁接手纪元存续理事会。",
       severity: "success",
     },
     y,
@@ -1477,7 +1544,7 @@ export function appointMinister(
 
   const message = fillTemplate(rng.flavor(POLITICS_FLAVOR.appoint), {
     name: minister.name,
-    department: departmentName(candidate.department),
+    department: departmentName(candidate.department, state.era),
     faction: factionsOf(minister).map((id) => factionName(id)).join("、"),
   });
   const log = pushPoliticsLog(
@@ -1540,7 +1607,7 @@ export function dismissMinister(
 
   const message = fillTemplate(rng.flavor(POLITICS_FLAVOR.dismiss), {
     name: minister.name,
-    department: departmentName(departmentId),
+    department: departmentName(departmentId, state.era),
     faction: mainFactionName(minister),
   });
   const log = pushPoliticsLog(
@@ -1677,7 +1744,7 @@ function rollIncident(state: PoliticsState, rng: PoliticsRng, turn: number): Inc
     const message =
       fillTemplate(rng.flavor(POLITICS_FLAVOR.scandal), {
         name: minister.name,
-        department: departmentName(minister.department),
+        department: departmentName(minister.department, state.era),
       }) +
       "（稳定度 " + (-penalty).toFixed(2) + "，政治资本 -" + loss + "）";
     return {
@@ -1716,7 +1783,7 @@ function rollIncident(state: PoliticsState, rng: PoliticsRng, turn: number): Inc
     const message =
       fillTemplate(rng.flavor(POLITICS_FLAVOR.ambition), {
         name: minister.name,
-        department: departmentName(minister.department),
+        department: departmentName(minister.department, state.era),
         faction: mainFactionName(minister),
       }) +
       "（稳定度 -" + penalty.toFixed(2) + "，该派影响力上升）";
@@ -1829,11 +1896,28 @@ export function politicsTurn(
   year: number,
   turn: number,
 ): PoliticsTurnEffects {
-  sanitizePoliticsState(state);
+  /* v1.9.5：时代只进不退；进入新时代时，未设立的部门按缺失处理并写入日志。 */
+  const previousEra = Math.max(1, Math.floor(Number.isFinite(state.era) ? (state.era as number) : 1));
+  const incomingEra = Math.max(1, Math.floor(Number.isFinite(civ?.era) ? (civ?.era as number) : previousEra));
+  const resolvedEra = Math.max(previousEra, incomingEra);
+  state.era = resolvedEra;
+  sanitizePoliticsState(state, resolvedEra);
   const y = normalizeYear(year);
   const t = normalizeTurn(turn);
   const logs: PoliticsLogInput[] = [];
   const civStability = clampFinite(civ ? civ.stability : 50, 0, 100, 50);
+
+  const newlyFounded = DEPARTMENT_ORDER.filter(
+    (id) => isDepartmentUnlocked(resolvedEra, id) && !isDepartmentUnlocked(previousEra, id),
+  );
+  if (newlyFounded.length > 0) {
+    logs.push({
+      kind: "faction",
+      message: "新机构设立：" + newlyFounded.map((id) => departmentTextForEra(id, resolvedEra).name).join("、")
+        + "（可任命部长，未任命前效率受罚）",
+      severity: "success",
+    });
+  }
 
   // 1. 候选人刷新 / 空缺覆盖
   if (t > 0 && t % POLITICS_CONFIG.candidateRefreshInterval === 0) {

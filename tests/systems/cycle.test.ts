@@ -155,8 +155,8 @@ describe("文明结算周期", () => {
 });
 
 describe("文明换代：政治换血", () => {
-  it("六部门部长全部更换，候选池与关系网重建", () => {
-    const state = createPoliticsState("POL-CYCLE");
+  it("各已设立部门部长全部更换，候选池与关系网重建（E3 完整编制）", () => {
+    const state = createPoliticsState("POL-CYCLE", 3);
     const beforeIds = new Set(DEPARTMENT_ORDER.map((dept) => state.ministers[dept]?.id));
     const fresh = replaceAllMinisters(state, 120, 240);
     expect(fresh).toHaveLength(6);

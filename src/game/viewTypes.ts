@@ -667,6 +667,10 @@ export interface DepartmentPoliticalView {
   short: string;
   icon: string;
   description: string;
+  /** v1.9.5：该部门在当前时代是否已经设立。 */
+  unlocked: boolean;
+  /** 首次设立的时代。 */
+  unlockEra: number;
   minister: MinisterView | null;
   /** 部门增益/减益列表（来自部长能力、派系、关系）。 */
   modifiers: { label: string; value: string; tone: "good" | "bad" | "neutral"; detail: string }[];

@@ -20,7 +20,7 @@ import type {
 } from "../core/types";
 
 /* ------------------------------------------------------------------ *
- *  1. 六部门
+ *  1. 六部门（id 固定；机构名与解锁随时代变化，见 1b）
  * ------------------------------------------------------------------ */
 
 export const DEPARTMENT_ORDER: readonly DepartmentId[] = [
@@ -101,12 +101,123 @@ export function departmentDef(id: DepartmentId | string): DepartmentDef | undefi
   return (DEPARTMENT_DEFS as Record<string, DepartmentDef | undefined>)[id];
 }
 
-export function departmentName(id: DepartmentId | string): string {
+export function departmentName(id: DepartmentId | string, era?: number | null): string {
+  if (era != null && Number.isFinite(era)) {
+    return isDepartmentId(id) ? departmentTextForEra(id, era).name : String(id);
+  }
   return departmentDef(id)?.name ?? String(id);
 }
 
-export function departmentShort(id: DepartmentId | string): string {
+export function departmentShort(id: DepartmentId | string, era?: number | null): string {
+  if (era != null && Number.isFinite(era)) {
+    return isDepartmentId(id) ? departmentTextForEra(id, era).short : String(id);
+  }
   return departmentDef(id)?.short ?? String(id);
+}
+
+/* ------------------------------------------------------------------ *
+ *  1b. 部门时代形态（v1.9.5）
+ *
+ *  同一个 DepartmentId 在不同时代是不同机构：原始部落没有「科学院」，
+ *  只有火塘边的长老与观星者；科学与工业部门要到 E2 才设立。
+ *  id 永远不变，事件关系矩阵与存档字段因此保持兼容。
+ * ------------------------------------------------------------------ */
+
+export interface DepartmentEraText {
+  name: string;
+  short: string;
+  description: string;
+}
+
+/** 部门首次设立的回合（时代）。 */
+export const DEPARTMENT_UNLOCK_ERA: Record<DepartmentId, number> = {
+  administration: 1,
+  agriculture: 1,
+  defense: 1,
+  observation: 1,
+  science: 2,
+  industry: 2,
+};
+
+const DEPARTMENT_ERA_TEXT: Record<DepartmentId, { era: number; text: DepartmentEraText }[]> = {
+  administration: [
+    { era: 1, text: { name: "长老议事", short: "长老", description: "几位年长者围坐火塘，决定狩猎、迁徙与分食。没有公文，只有说出口就必须算数的话。" } },
+    { era: 2, text: { name: "城邦执政厅", short: "执政", description: "城墙内的税赋、律法与公共工程在这里登记成册，执政官第一次有了任期。" } },
+    { era: 3, text: { name: "行政总署", short: "行政", description: "户籍、税赋、供销与政令流转的中枢。蒸汽与钢铁需要一张能按时送达的命令网。" } },
+    { era: 4, text: { name: "内务部", short: "内务", description: "电力与无线电让政令当天抵达每座城市，内务部开始用统计表格治理文明。" } },
+    { era: 5, text: { name: "行政中枢", short: "行政", description: "算法辅助的行政体系，预算、配给与人口流动在数据层被统一调度。" } },
+    { era: 6, text: { name: "文明治理院", short: "治理", description: "跨越母星与殖民地的治理机构，处理的不再是一座城，而是一个物种的长期存续。" } },
+  ],
+  agriculture: [
+    { era: 1, text: { name: "火种与粮储", short: "粮储", description: "掌管火塘、种子与过冬的存粮。谁家多分一捆柴，都要在这里说清楚。" } },
+    { era: 2, text: { name: "农政厅", short: "农政", description: "水渠、田界与什一税归它管。城邦的第一次人口普查，是从数清粮仓开始的。" } },
+    { era: 3, text: { name: "农业署", short: "农业", description: "负责粮仓、灌溉与种子库，报告末尾总会附一句天气——在三日凌空的世界上，这从不是闲话。" } },
+    { era: 4, text: { name: "农林粮食部", short: "农林", description: "化肥、农机与仓储网络让粮食第一次有了工业级的余量，也让土地开始透支。" } },
+    { era: 5, text: { name: "生态农业署", short: "生态", description: "垂直农场、循环水与基因育种并行，农业第一次不再完全看天吃饭。" } },
+    { era: 6, text: { name: "生态圈管理局", short: "生态", description: "维护母星与人造生态圈的闭合循环。它守的是空气、水和每一株还能发芽的种子。" } },
+  ],
+  defense: [
+    { era: 1, text: { name: "猎队与守望", short: "守望", description: "狩猎时带队，灾夜里守火。它掌管的不是军队，而是部落还能剩下多少人。" } },
+    { era: 2, text: { name: "城防司", short: "城防", description: "城墙、护城河与烽燧的调度者。乱纪元的第一道命令，通常从这里发出。" } },
+    { era: 3, text: { name: "防务委员会", short: "防务", description: "灾害应对、避难所与人口疏散的总调度，算的是每次灾难之后还能剩下多少人。" } },
+    { era: 4, text: { name: "国防部", short: "国防", description: "防空、民防与工业动员的统筹机构，第一次拥有覆盖整片国土的雷达与铁路。" } },
+    { era: 5, text: { name: "战略防御署", short: "防御", description: "预警卫星、近地防御网与疏散算法共同组成文明的盾牌。" } },
+    { era: 6, text: { name: "行星防御司令部", short: "防御", description: "小行星、耀斑与入侵舰队的统一防线。它守的是整颗行星，而不只是某座城。" } },
+  ],
+  observation: [
+    { era: 1, text: { name: "观星者", short: "观星", description: "用山脊做基线、用火光记晦朔。他们把三颗太阳的脾气刻进骨片与歌谣。" } },
+    { era: 2, text: { name: "观星台", short: "观星", description: "第一座固定的观星台建立后，天象从传说变成了可以逐年比对的数据。" } },
+    { era: 3, text: { name: "天文台联署", short: "天文", description: "由观星者学会与科学院共同供养，负责把三颗太阳的轨迹翻译成文明能听懂的语言。" } },
+    { era: 4, text: { name: "观测总局", short: "观测", description: "光学、射电与光谱观测统一归档，预报第一次能提前数年送达。" } },
+    { era: 5, text: { name: "深空观测局", short: "深空", description: "卫星、深空探测器与超算模型联合值班，把混沌压缩成概率。" } },
+    { era: 6, text: { name: "星际观测网", short: "星网", description: "横跨恒星系的观测阵列。它记录的不再只是三体，而是整个星海的潮汐。" } },
+  ],
+  science: [
+    { era: 2, text: { name: "学园", short: "学园", description: "文字、历法与医药第一次被系统地教给下一代。知识开始脱离某个人的记忆。" } },
+    { era: 3, text: { name: "科学院", short: "科研", description: "把观测数据变成工程图纸的地方。它从不许诺奇迹，只承诺在恒纪元结束前多备一份答案。" } },
+    { era: 4, text: { name: "科学部", short: "科学", description: "实验室、专利与大学体系被纳入国家预算，科研第一次成为一项长期事业。" } },
+    { era: 5, text: { name: "科研统筹署", short: "科研", description: "超算、航天与基础科学统一排期，把有限的算力投向最可能救命的方向。" } },
+    { era: 6, text: { name: "基础科学理事会", short: "科理", description: "为跨越数百年的研究保留火种，哪怕提出它的人早已不在。" } },
+  ],
+  industry: [
+    { era: 2, text: { name: "匠作行会", short: "匠作", description: "青铜、轮轴与陶窑的手艺由行会定价、收徒与传承。规矩比工具更早出现。" } },
+    { era: 3, text: { name: "工业委员会", short: "工业", description: "钢铁、能源与建造工期归它管。信条刻在旧厂房门楣上：恒星不会停工，我们也不停工。" } },
+    { era: 4, text: { name: "工业部", short: "工业", description: "电网、内燃机与流水线让产能第一次超过人口增长，也让配给表变得更复杂。" } },
+    { era: 5, text: { name: "工业联合体", short: "工联", description: "自动化矿山、巨型工程与轨道制造联合调度，产能开始以「行星尺度」计量。" } },
+    { era: 6, text: { name: "星际工业总署", short: "工总", description: "小行星采矿、纳米制造与星际船坞的总协调者。它决定文明能把多少物质送出母星。" } },
+  ],
+};
+
+/** 部门首次设立的回合（时代）。 */
+export function departmentUnlockEra(id: DepartmentId): number {
+  return DEPARTMENT_UNLOCK_ERA[id] ?? 1;
+}
+
+/** 当前时代该部门是否已经设立。 */
+export function isDepartmentUnlocked(era: number, id: DepartmentId): boolean {
+  const value = Number.isFinite(era) ? Math.max(1, Math.floor(era)) : 1;
+  return value >= departmentUnlockEra(id);
+}
+
+/** 当前时代已设立的部门（保持 DEPARTMENT_ORDER 顺序）。 */
+export function departmentsForEra(era: number): DepartmentId[] {
+  return DEPARTMENT_ORDER.filter((id) => isDepartmentUnlocked(era, id));
+}
+
+/** 部门在当前时代的机构名 / 简称 / 职责描述。 */
+export function departmentTextForEra(id: DepartmentId, era: number): DepartmentEraText {
+  const list = DEPARTMENT_ERA_TEXT[id] ?? [];
+  const value = Math.max(1, Math.floor(Number.isFinite(era) ? era : 1));
+  /* 尚未解锁时展示它「刚设立」时的形态，配合 UI 的「E? 解锁」标签。 */
+  let picked: DepartmentEraText | null = list[0]?.text ?? null;
+  for (const entry of list) {
+    if (value >= entry.era) picked = entry.text;
+  }
+  return picked ?? {
+    name: departmentDef(id)?.name ?? String(id),
+    short: departmentDef(id)?.short ?? String(id),
+    description: departmentDef(id)?.description ?? "",
+  };
 }
 
 /* ------------------------------------------------------------------ *

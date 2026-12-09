@@ -13,6 +13,7 @@ import { createTechState, getTechMultipliers } from "../technology/system";
 import { createHazardState } from "../events/hazards";
 import { createEventState } from "../events/system";
 import { createPoliticsState } from "../politics/system";
+import { departmentTextForEra, departmentsForEra } from "../politics/definitions";
 import { createObservationState, performNakedEyeCalibration } from "../observation/observation";
 import type { ObservationContext } from "../observation/observation";
 
@@ -84,7 +85,9 @@ export function createGameState(opts: NewGameOptions): GameState {
   addLog("physics", "info", `星系预演分类：${galaxy.classification.name}。混沌指数 ${galaxy.classification.chaosIndex.toFixed(2)}，母星轨道风险 ${(galaxy.classification.ejectionRisk * 100).toFixed(0)}%。`);
   addLog("physics", "info", "三体引力模拟已启动：三颗恒星为完整相互 N-body，母星为受引力作用的测试粒子；物理步长固定 1/1600 年，与渲染帧率无关。");
   addLog("observation", "info", "部落以肉眼仰望三颗太阳：方位、颜色与升落周期被口耳相传。建造观星台后才能进行系统性天文观测。");
-  addLog("politics", "info", "六部临时联合政府成立：行政、科研、工业、农业、防务、观测各有一名部长，派系暗流已开始涌动。");
+  addLog("politics", "info", "部落议事机构成立：" + departmentsForEra(1)
+    .map((dept) => departmentTextForEra(dept, 1).name)
+    .join("、") + "各自推举了一名负责人；科学与工业尚未分化为独立机构，派系暗流已开始涌动。");
   addLog("civilization", "success", `文明起步：人口 ${Math.round(civ.population)}，农业区与居住区开始运转。观测、建设、研究，然后活过下一次乱纪元。`);
   if (galaxy.preview.warnings.length > 0) {
     for (const warning of galaxy.preview.warnings.slice(0, 2)) {

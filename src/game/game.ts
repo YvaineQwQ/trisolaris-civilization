@@ -68,6 +68,7 @@ import {
   politicsTurn,
   replaceAllMinisters as replacePoliticsMinisters,
   politicsBuffEffects,
+  sanitizePoliticsState,
   tickPoliticsBuffs,
 } from "../politics";
 import type {
@@ -130,6 +131,10 @@ export class Game implements GameApi, GameActions {
     this.log = new GameLog(MAX_LOG_ENTRIES);
     this.log.restore(state.log, state.nextLogId);
     this.obsCtx = observationContextFor(state);
+    /* v1.9.5：读档时把政治部门的时代形态对齐到文明时代（旧存档缺省 E1）。 */
+    if (this.state.politics) {
+      sanitizePoliticsState(this.state.politics, Math.max(this.state.civ.era, this.state.politics.era ?? 1));
+    }
     // Fresh games start running so the sky is alive; loaded saves resume paused.
     this.paused = options?.startPaused ?? true;
     this.lastAutosaveReal = Date.now();
@@ -235,7 +240,7 @@ export class Game implements GameApi, GameActions {
 
   /**
    * Phase 3.4 文明换代：资源按上一轮评级继承（S 90% / A 85% / B 80% / C 75% / D 70%），
-   * 科技档案完全保留，六部门部长全部更换；人口与稳定度不做重置。
+   * 科技档案完全保留，已设立的部门部长全部更换；人口与稳定度不做重置。
    */
   private applyCycleSuccession(year: number, turn: number, grade?: string): void {
     const s = this.state;
@@ -263,7 +268,7 @@ export class Game implements GameApi, GameActions {
       "civilization",
       "success",
       "文明换代：上一轮评级 " + (grade ?? "—") + "，资源保留 " + Math.round(ratio * 100)
-        + "%，科技档案完整继承，六部门部长全部更换。"
+        + "%，科技档案完整继承，已设立的部门部长全部更换。"
         + "接下来 " + Math.round(CYCLE_SETTLE_TURNS * TURN_YEARS * 10) / 10 + " 年处于过渡期，稳定度与人口会缓慢回稳。",
       year,
       turn,

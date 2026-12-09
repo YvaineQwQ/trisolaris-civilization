@@ -30,6 +30,7 @@ import {
   createPoliticsState,
   departmentEfficiency,
   departmentModifiers,
+  departmentsForEra,
   departmentRelationInfo,
   dismissMinister,
   effectiveCompetence,
@@ -91,7 +92,7 @@ function effectOf(state: PoliticsState, civStability = 55, year = 1, turn = 1) {
 
 /** 构造可自由操作的富余状态（资本充足、便于测试动作）。 */
 function richState(seed: string): PoliticsState {
-  const state = createPoliticsState(seed);
+  const state = createPoliticsState(seed, 3);
   state.capital = 120;
   return state;
 }
@@ -101,8 +102,8 @@ function richState(seed: string): PoliticsState {
  * ------------------------------------------------------------------ */
 
 describe("政治系统：初始化", () => {
-  it("创建 6 部门 6 部长 / 5 派系 / 候选人池 / 资本 20..30 / 关系矩阵", () => {
-    const state = createPoliticsState("POL-INIT");
+  it("创建 6 部门 6 部长 / 5 派系 / 候选人池 / 资本 20..30 / 关系矩阵（E3 完整编制）", () => {
+    const state = createPoliticsState("POL-INIT", 3);
     expect(DEPTS.length).toBe(6);
     expect(FACTION_ORDER.length).toBe(5);
 
@@ -140,8 +141,49 @@ describe("政治系统：初始化", () => {
     allFinite(state);
   });
 
+  it("部门随时代改名并逐步解锁：E1 只有四个机构，科学与工业要到 E2", () => {
+    expect(departmentsForEra(1)).toEqual(["administration", "agriculture", "defense", "observation"]);
+
+    const e1 = createPoliticsState("POL-ERA-ONE", 1);
+    expect(e1.ministers.science).toBeNull();
+    expect(e1.ministers.industry).toBeNull();
+    expect(e1.ministers.administration).not.toBeNull();
+    const mods1 = departmentModifiers(e1);
+    const names1 = Object.fromEntries(mods1.departments.map((d) => [d.id, d.name]));
+    expect(names1.administration).toBe("长老议事");
+    expect(names1.observation).toBe("观星者");
+    expect(names1.agriculture).toBe("火种与粮储");
+    expect(mods1.departments.find((d) => d.id === "science")?.unlocked).toBe(false);
+    expect(mods1.departments.find((d) => d.id === "science")?.unlockEra).toBe(2);
+    /* 未设立部门按中性处理，不惩罚经济。 */
+    expect(mods1.researchMultiplier).toBe(1);
+    expect(mods1.industryMultiplier).toBe(1);
+
+    const e3 = createPoliticsState("POL-ERA-ONE", 3);
+    const mods3 = departmentModifiers(e3);
+    const names3 = Object.fromEntries(mods3.departments.map((d) => [d.id, d.name]));
+    expect(names3.administration).toBe("行政总署");
+    expect(names3.science).toBe("科学院");
+    expect(names3.industry).toBe("工业委员会");
+
+    const e6 = createPoliticsState("POL-ERA-ONE", 6);
+    const names6 = Object.fromEntries(departmentModifiers(e6).departments.map((d) => [d.id, d.name]));
+    expect(names6.industry).toBe("星际工业总署");
+    expect(names6.defense).toBe("行星防御司令部");
+  });
+
+  it("时代推进后新机构解锁、补齐候选人并写日志", () => {
+    const state = createPoliticsState("POL-ERA-UP", 1);
+    expect(state.ministers.science).toBeNull();
+    const effect = politicsTurn(state, { stability: 60, era: 2 }, 4, 4);
+    expect(state.era).toBe(2);
+    expect(state.ministers.science).toBeNull(); // 解锁但不自动任命
+    expect(state.candidates.some((candidate) => candidate.department === "science")).toBe(true);
+    expect(effect.logs.some((log) => log.message.includes("新机构设立"))).toBe(true);
+  });
+
   it("每名部长属于 1-2 个派系、2 个合法特质、属性全部在区间内", () => {
-    const state = createPoliticsState("POL-STATS");
+    const state = createPoliticsState("POL-STATS", 3);
     for (const minister of servingOf(state)) {
       expect(minister.factions.length).toBeGreaterThanOrEqual(1);
       expect(minister.factions.length).toBeLessThanOrEqual(2);
@@ -205,9 +247,9 @@ describe("政治系统：初始化", () => {
   });
 
   it("同 seed 完全复现，不同 seed 产生不同内阁", () => {
-    const a = createPoliticsState("SEED-ALPHA");
-    const b = createPoliticsState("SEED-ALPHA");
-    const c = createPoliticsState("SEED-BETA");
+    const a = createPoliticsState("SEED-ALPHA", 3);
+    const b = createPoliticsState("SEED-ALPHA", 3);
+    const c = createPoliticsState("SEED-BETA", 3);
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
     expect(JSON.stringify(a)).not.toBe(JSON.stringify(c));
 
@@ -219,7 +261,7 @@ describe("政治系统：初始化", () => {
   });
 
   it("JSON 存档往返后继续结算与未读档完全一致（无隐藏 RNG 状态）", () => {
-    const original = createPoliticsState("POL-SAVE");
+    const original = createPoliticsState("POL-SAVE", 3);
     for (let turn = 1; turn <= 5; turn++) politicsTurn(original, { stability: 58 }, turn * 0.5, turn);
     const restored = JSON.parse(JSON.stringify(original)) as PoliticsState;
     for (let turn = 6; turn <= 12; turn++) {
@@ -498,7 +540,7 @@ describe("政治系统：资本、部门修正与稳定度", () => {
   });
 
   it("部门修正：6 部门效率 0.7..1.3，五项乘数有限且同区间", () => {
-    const state = createPoliticsState("POL-MODS");
+    const state = createPoliticsState("POL-MODS", 3);
     const mods = departmentModifiers(state);
     expect(mods.departments.length).toBe(6);
     for (const dept of mods.departments) {
@@ -537,7 +579,7 @@ describe("政治系统：资本、部门修正与稳定度", () => {
   });
 
   it("部长能力越高部门效率越高，空缺部门固定 0.70 并给出警告", () => {
-    const state = createPoliticsState("POL-EFF");
+    const state = createPoliticsState("POL-EFF", 3);
     const science = state.ministers.science;
     expect(science).not.toBeNull();
     if (!science) return;
@@ -564,7 +606,7 @@ describe("政治系统：资本、部门修正与稳定度", () => {
   });
 
   it("稳定度修正恒定 -3..3，且中文评价覆盖全部档位", () => {
-    const state = createPoliticsState("POL-STAB");
+    const state = createPoliticsState("POL-STAB", 3);
     expect(politicsStabilityImpact(state)).toBeGreaterThanOrEqual(-3);
     expect(politicsStabilityImpact(state)).toBeLessThanOrEqual(3);
     emptyMinisters(state);
@@ -585,7 +627,7 @@ describe("政治系统：资本、部门修正与稳定度", () => {
 
 describe("政治系统：回合结算", () => {
   it("politicsTurn 返回完整 PoliticsTurnEffects，资本到账且日志合法", () => {
-    const state = createPoliticsState("POL-TURN");
+    const state = createPoliticsState("POL-TURN", 3);
     const capitalBefore = state.capital;
     const historyBefore = state.history.length;
     const effects = politicsTurn(state, { stability: 60 }, 0.5, 1);
@@ -627,7 +669,7 @@ describe("政治系统：回合结算", () => {
   });
 
   it("连续 200 回合：所有数值有限、稳定度不越界、空缺部门始终有候选人", () => {
-    const state = createPoliticsState("POL-LONG");
+    const state = createPoliticsState("POL-LONG", 3);
     let witnessedEvent = false;
     for (let turn = 1; turn <= 200; turn++) {
       const effects = politicsTurn(state, { stability: 50 + (turn % 40) }, turn * 0.5, turn);
@@ -677,14 +719,14 @@ describe("政治系统：回合结算", () => {
     expect(state.candidates.some((c) => c.department === "defense")).toBe(true);
 
     // 通过回合结算再验证一次 3 回合刷新规则
-    const state2 = createPoliticsState("POL-CANDIDATES-TURN");
+    const state2 = createPoliticsState("POL-CANDIDATES-TURN", 3);
     const idsBefore = state2.candidates.map((c) => c.id);
     politicsTurn(state2, { stability: 55 }, 1.5, 3);
     expect(state2.candidates.some((c) => idsBefore.indexOf(c.id) < 0)).toBe(true);
   });
 
   it("空部长容错：全部部门空缺时结算 / 修正 / 摘要仍安全", () => {
-    const state = createPoliticsState("POL-EMPTY");
+    const state = createPoliticsState("POL-EMPTY", 3);
     emptyMinisters(state);
     const effects = politicsTurn(state, { stability: 40 }, 1, 1);
     expect(effects.stabilityDelta).toBeGreaterThanOrEqual(-6);
@@ -717,7 +759,7 @@ describe("政治系统：回合结算", () => {
   });
 
   it("非法动作与脏数据：不会把 NaN / Infinity / 未知 id 写进状态", () => {
-    const state = createPoliticsState("POL-DIRTY");
+    const state = createPoliticsState("POL-DIRTY", 3);
     state.capital = Number.NaN;
     state.capitalRate = Number.POSITIVE_INFINITY;
     state.factions.technocrats.influence = Number.NaN;
@@ -753,7 +795,7 @@ describe("政治系统：回合结算", () => {
 
 describe("政治系统：丑闻与野心", () => {
   it("低廉洁高野心显著提高丑闻概率，且随属性下降而降低", () => {
-    const state = createPoliticsState("POL-SCANDAL-CHANCE");
+    const state = createPoliticsState("POL-SCANDAL-CHANCE", 3);
     const minister = state.ministers.science;
     expect(minister).not.toBeNull();
     if (!minister) return;
@@ -807,7 +849,7 @@ describe("政治系统：丑闻与野心", () => {
 
 describe("政治系统：展示数据与集成钩子", () => {
   it("ministerSummary 输出稳定、包含部门与特质，politicsSummary 给出色调", () => {
-    const state = createPoliticsState("POL-SUMMARY");
+    const state = createPoliticsState("POL-SUMMARY", 3);
     for (const minister of servingOf(state)) {
       const summary = ministerSummary(minister);
       expect(summary.length).toBeGreaterThan(20);
@@ -824,7 +866,7 @@ describe("政治系统：展示数据与集成钩子", () => {
   });
 
   it("动作可用性数据与视图契约一致", () => {
-    const state = createPoliticsState("POL-ACTIONS");
+    const state = createPoliticsState("POL-ACTIONS", 3);
     const availability = politicsActionAvailability(state, 1);
     expect(availability.appointCost).toBe(POLITICS_CONFIG.appointCost);
     expect(availability.dismissCost).toBe(POLITICS_CONFIG.dismissCost);
@@ -838,7 +880,7 @@ describe("政治系统：展示数据与集成钩子", () => {
   });
 
   it("事件集成钩子：资本 / 关系 / 派系满意度修改均 clamp 且不产生 NaN", () => {
-    const state = createPoliticsState("POL-HOOKS");
+    const state = createPoliticsState("POL-HOOKS", 3);
     state.capital = 50;
     expect(changeCapital(state, 15)).toBe(15);
     expect(state.capital).toBe(65);

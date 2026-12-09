@@ -337,7 +337,7 @@ export function createRightPanel(shell: GameShell): RightPanelHandle {
     archival.appendChild(
       el("p", {
         cls: "tri-archival-text",
-        text: "六部门部长名录、派系关系与政治资本账目将在纪元政务模块接入后启封。当前文明仍以议事会形式运转：观测与工程优先，政治保持沉默。",
+        text: "部门部长名录、派系关系与政治资本账目将在纪元政务模块接入后启封。当前文明仍以议事会形式运转：观测与工程优先，政治保持沉默。",
       }),
     );
     const hint = el("p", { cls: "tri-archival-hint", text: "档案接入后，此处将记录任免、调解与峰会。" });
@@ -393,9 +393,10 @@ export function createRightPanel(shell: GameShell): RightPanelHandle {
         setText(cells[0].sub, "每回合 " + signed(politics.capitalRate, 1));
         setText(cells[1].value, signed(politics.stabilityImpact, 1));
         setText(cells[1].sub, politics.stabilityImpactLabel);
-        const staffed = politics.departments.filter((department) => department.minister != null).length;
-        setText(cells[2].value, staffed + " / " + politics.departments.length);
-        setText(cells[2].sub, politics.departments.some((department) => department.warning) ? "存在空缺或低效部门" : "六部运转正常");
+        const activeDepts = politics.departments.filter((department) => department.unlocked);
+        const staffed = activeDepts.filter((department) => department.minister != null).length;
+        setText(cells[2].value, staffed + " / " + activeDepts.length);
+        setText(cells[2].sub, politics.departments.some((department) => department.warning) ? "存在空缺或低效部门" : "部门运转正常");
         setText(cells[3].value, politics.factions.length + " 派");
         const dominant = politics.factions.slice().sort((a, b) => b.influence - a.influence)[0];
         setText(cells[3].sub, dominant ? dominant.name + "影响力最高" : "暂无派系记录");

@@ -842,6 +842,11 @@ export interface PoliticsState {
   nextHistoryId: number;
   /** 政治事件带来的长期 buff（旧存档缺省为空）。 */
   buffs?: PoliticsBuff[];
+  /**
+   * v1.9.5：当前时代，决定部门形态与解锁（旧存档缺省按 E1）。
+   * 由 politicsTurn 按 civ.era 只进不退地推进。
+   */
+  era?: number;
 }
 
 /** 政治事件给出的长期增益/减益。 */

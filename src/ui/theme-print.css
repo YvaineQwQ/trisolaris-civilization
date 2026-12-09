@@ -3491,6 +3491,10 @@ h1, h2, h3, h4, .tri-panel-title span, .tri-modal-title-text h2, .tri-menu-title
   padding: 12px;
 }
 .tri-pol-dept[data-warn="1"] { border-color: var(--warn-ink); }
+/* v1.9.5：尚未设立的部门（随时代解锁） */
+.tri-pol-dept.is-locked { border-style: dashed; background: transparent; opacity: 0.72; }
+.tri-pol-dept.is-locked .tri-pol-deptname { color: var(--muted); }
+.tri-pol-locked { border-style: dashed; color: var(--muted); }
 .tri-pol-depthead { display: flex; gap: 8px; align-items: flex-start; }
 .tri-pol-depticon {
   width: 28px;
